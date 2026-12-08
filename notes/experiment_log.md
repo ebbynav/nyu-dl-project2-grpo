@@ -117,3 +117,19 @@ GRPO did not help, and on dev it hurt.
   - Save every 10 steps and pick the checkpoint by val + dev.
   - Concentrate the batch on questions that still fail, through oversampling or dropping all-correct groups.
 - Candidate: `checkpoint-125` (596/600). Its test CSV is at `ckpt_eval/submission_test_ckpt125.csv`; it has not been submitted.
+
+### Starter-baseline GRPO reimplementation, `p1/grpo_starter` (Colab L4, 138 steps, about 12 min)
+Settings: basic prompt, q,v r8 (540,672 params), reward 1/0.1/0, G=4, 64 completion tokens, KL 0.04. No SFT.
+
+- **val 224/300 (0.747).** Dhanush's starter submission scored 0.467 on public.
+- By template:
+
+  | Template | Accuracy |
+  |---|---|
+  | `NN + NN`, `NN - NN`, `NN * N`, `(NN - NN) * N` | 1.0 |
+  | `NN + N * N` | 0.38 |
+  | `NN * NN - NN` | 0.10 |
+
+- It answers in one line with no working (`66 * 78 - 26 = 5028`), mean 21.6 tokens. It fails wherever a single step
+  is beyond the model: the 2-digit × 2-digit product, and precedence in `NN + N * N`.
+- That gap is the case for the decomposition prompt plus RFT. SFT alone reaches 0.983.
