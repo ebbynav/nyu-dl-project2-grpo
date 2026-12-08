@@ -75,3 +75,22 @@ of the account (GPU and internet are off until then); it will take seeds and lat
 | dev | 0.990 (297/300) | 1.00 | 1.00 | 0.97 | 1.00 | 0.94 | strict 1.000, 0 truncated | 27.2 / 76 |
 
 SFT fixes the format completely. The remaining errors are almost all `NN * NN - NN` products, which is what GRPO has to fix.
+
+## Dec 8: our GRPO recipe from the SFT adapter, `p1/grpo_all_r1` (Colab L4, 138 steps, about 37 min)
+
+| Model | val | dev | val + dev | `NN * NN - NN` val / dev | Mean tokens |
+|---|---|---|---|---|---|
+| SFT only | 295 | 297 | **592/600** | 0.92 / 0.94 | 25.5 |
+| + GRPO (partial reward, G=8, T=1.0, lr 2e-5, beta 0) | 294 | 293 | 587/600 | 0.92 / 0.86 | 29.7 |
+
+GRPO did not help, and on dev it hurt.
+- Sampled accuracy during training was about 0.97–0.99, so most groups were all correct and carried no advantage.
+- It moved `NN * NN - NN` almost entirely to decomposed products (48/50 on val, 49/50 on dev, against 35 and 45 for SFT).
+- The new errors are mostly digit slips in the final subtraction: `1080 - 74 = 906`, `1925 - 25 = 1890`,
+  `1820 - 11 = 1709`, and `790 - 79 = 71` on `NN * N`.
+- Suspects:
+  - Partial credit pays near misses: `1890` for `1900` earns 0.385. The `hpc/reward_starter` arm tests this.
+  - Little signal per step. The `hpc/oversample` arm tests this.
+  - Drift from the SFT policy at T=1.0. The `hpc/beta04` arm tests this.
+- Next: evaluate the saved checkpoints (every 25 steps) to see whether the drop is gradual. Select on val + dev
+  together (600 questions), because one model's errors per split are only 3–7.
