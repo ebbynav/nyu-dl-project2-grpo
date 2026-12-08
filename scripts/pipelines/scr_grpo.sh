@@ -12,6 +12,8 @@ for s in $EVALS; do
   stage "eval $R/grpo on $s"
   python -u -m src.infer --adapter "$R/grpo/adapter" --split "$s" --batch-size 64 --out "$R/grpo/eval_$s"
 done
+stage "near-misses of $R/grpo"
+python -u scripts/margins.py --adapter "$R/grpo/adapter" $(printf -- '--split %s ' $EVALS) --batch-size 16
 stage "checkpoint sweep"
 bash scripts/pipelines/eval_ckpts.sh "$R/grpo" $EVALS
 bash scripts/pipelines/collect.sh "$R/grpo" "$N"
