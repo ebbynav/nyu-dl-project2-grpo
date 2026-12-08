@@ -62,8 +62,37 @@ def train_dev_split(per_template: int = 50, seed: int = 0, data_dir: Path = DATA
     return [r for r in rows if r["id"] not in dev_ids], [r for r in rows if r["id"] in dev_ids]
 
 
+N_FOLDS = 5
+
+
+def train_folds(n_folds: int = N_FOLDS, seed: int = 0, data_dir: Path = DATA_DIR) -> list[list[dict]]:
+    """Train split into `n_folds` disjoint folds, stratified by template (5 x 60 per template by default).
+
+    Out-of-fold evaluation trains on four folds and evaluates on the fifth, so every train question gets a held-out
+    prediction: 1,800 held-out questions instead of the 300 in dev, for error rates per template and per step type.
+    """
+    rows = load_split("train", data_dir)
+    by_template = defaultdict(list)
+    for r in rows:
+        by_template[r["template"]].append(r["id"])
+    rng = random.Random(seed)
+    fold_of = {}
+    for t in sorted(by_template):
+        ids = by_template[t][:]
+        rng.shuffle(ids)
+        for i, rid in enumerate(ids):
+            fold_of[rid] = i % n_folds
+    return [[r for r in rows if fold_of[r["id"]] == k] for k in range(n_folds)]
+
+
 def load_rows(split: str, dev_per_template: int = 50, seed: int = 0) -> list[dict]:
-    """train | validation | test, plus 'dev' (the train holdout) and 'train_fit' (train minus dev)."""
+    """train | validation | test, plus 'dev' (the train holdout), 'train_fit' (train minus dev),
+    'foldK' (held-out fold K of 5) and 'train_nofoldK' (train minus fold K)."""
+    m = re.fullmatch(r"(train_no)?fold(\d)", split)
+    if m:
+        folds = train_folds(seed=seed)
+        k = int(m.group(2))
+        return [r for i, f in enumerate(folds) if (i != k) == bool(m.group(1)) for r in f]
     if split == "dev":
         return train_dev_split(dev_per_template, seed)[1]
     if split == "train_fit":

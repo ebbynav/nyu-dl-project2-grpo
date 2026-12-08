@@ -57,10 +57,51 @@ PROMPTS: dict[str, dict[str, str]] = {
         ),
         "user": "Problem: {expression}",
     },
+    # Every step small, for the measured failures of decomp: add or subtract a big number in two parts (no step carries
+    # or borrows more than once), and multiply a round number by its tens digit, then by 10.
+    "decomp3": {
+        "system": (
+            f"You are a careful arithmetic solver. {ORDER_LINE} "
+            "Work one operation per line. To multiply by a two-digit number, split it into tens and ones, multiply "
+            "each part, then add the parts. Add or subtract a large number in two steps: first the tens and "
+            f"hundreds, then the ones. {FORMAT_LINE}\n\n"
+            f"Example 1:\n{RULES_EXAMPLE}\n\n"
+            "Example 2:\nProblem: 57 * 86 - 48\n"
+            "57 * 86 = 57 * 80 + 57 * 6 = 4560 + 342\n"
+            "4560 + 342 = 4860 + 42 = 4902\n"
+            "4902 - 48 = 4862 - 8 = 4854\n"
+            "FINAL: 4854\n\n"
+            "Example 3:\nProblem: 29 * 70 - 64\n"
+            "29 * 70 = 29 * 7 * 10 = 203 * 10 = 2030\n"
+            "2030 - 64 = 1970 - 4 = 1966\n"
+            "FINAL: 1966"
+        ),
+        "user": "Problem: {expression}",
+    },
+    # decomp3, and the tens part of a product is also a one-digit product times 10 (longer: about 107 tokens).
+    "decomp4": {
+        "system": (
+            f"You are a careful arithmetic solver. {ORDER_LINE} "
+            "Work one operation per line. To multiply by a two-digit number, split it into tens and ones, multiply "
+            "by the tens digit then by 10, multiply by the ones digit, then add the parts. Add or subtract a large "
+            f"number in two steps: first the tens and hundreds, then the ones. {FORMAT_LINE}\n\n"
+            f"Example 1:\n{RULES_EXAMPLE}\n\n"
+            "Example 2:\nProblem: 57 * 86 - 48\n"
+            "57 * 86 = 57 * 8 * 10 + 57 * 6 = 456 * 10 + 342 = 4560 + 342\n"
+            "4560 + 342 = 4860 + 42 = 4902\n"
+            "4902 - 48 = 4862 - 8 = 4854\n"
+            "FINAL: 4854\n\n"
+            "Example 3:\nProblem: 29 * 70 - 64\n"
+            "29 * 70 = 29 * 7 * 10 = 203 * 10 = 2030\n"
+            "2030 - 64 = 1970 - 4 = 1966\n"
+            "FINAL: 1966"
+        ),
+        "user": "Problem: {expression}",
+    },
 }
 
 # Expressions that appear in the worked examples above (checked against val/test in tests).
-EXAMPLE_EXPRESSIONS = ("(43 - 17) * 6", "38 * 47 - 25")
+EXAMPLE_EXPRESSIONS = ("(43 - 17) * 6", "38 * 47 - 25", "57 * 86 - 48", "29 * 70 - 64")
 
 
 def messages(expression: str, prompt: str) -> list[dict[str, str]]:

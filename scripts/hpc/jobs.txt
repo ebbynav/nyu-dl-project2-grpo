@@ -11,3 +11,9 @@ h_beta04|INIT=runs/p1/sft_all_r1/adapter GRPO='--beta 0.04' bash scripts/pipelin
 h_oversample|INIT=runs/p1/sft_all_r1/adapter GRPO='--oversample NN*NN-NN=3,NN*N=2' bash scripts/pipelines/variant.sh runs/hpc/oversample
 # GRPO from the base model, no SFT.
 h_grpo_only|SFT=skip GRPO='--prompt decomp --lora all_r1' bash scripts/pipelines/variant.sh runs/hpc/grpo_only
+h_oof0|bash scripts/pipelines/oof.sh 0
+h_oof1|bash scripts/pipelines/oof.sh 1
+h_oof2|bash scripts/pipelines/oof.sh 2
+h_oof3|bash scripts/pipelines/oof.sh 3
+h_oof4|bash scripts/pipelines/oof.sh 4
+h_rft_decomp3|python -u -m src.rft --prompt decomp3 --split train --n 32 --temperature 0.8 --keep 8 --engine vllm --out runs/hpc/rft_decomp3
