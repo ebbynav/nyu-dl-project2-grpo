@@ -3,11 +3,12 @@
 One-time setup:  uv tool install google-colab-cli   (then run `colab usage` once to sign in)
 
     python scripts/colab.py up                       start a GPU session; upload code and data; pip install (setup)
-    python scripts/colab.py sync                     upload the current code (rerun after every edit)
+    python scripts/colab.py sync                     upload src/ and scripts/pipelines/ (rerun after every edit)
     python scripts/colab.py data                     (re)upload data/*.csv
     python scripts/colab.py setup                    pip install -r requirements-gpu.txt on the VM (detached)
     python scripts/colab.py putdir DIR               upload a local directory (an adapter, RFT data) to the same path
     python scripts/colab.py start RUN MODULE [ARGS]  run `python -m MODULE ARGS` detached; log in runs/RUN/train.log
+    python scripts/colab.py sh RUN SCRIPT [ARGS]     run `bash SCRIPT ARGS` (scripts/pipelines/*.sh) detached, same log
     python scripts/colab.py follow RUN [RUN...]      print new log lines until the runs exit, then fetch them
     python scripts/colab.py fetch RUN [--all]        download runs/RUN (without checkpoint-* unless --all)
     python scripts/colab.py status                   supervisor state and running jobs
@@ -181,12 +182,21 @@ def handle(job):
 
 print("supervisor started", flush=True)
 last_busy = time.time()
+unreadable = {}  # spec -> first time it failed to parse (an upload may still be in progress)
 while True:
     for spec in sorted(glob.glob("queue/*.json")):
         try:
             job = json.load(open(spec))
-        except ValueError:
+        except (ValueError, OSError) as e:
+            first = unreadable.setdefault(spec, time.time())
+            if time.time() - first > 60:
+                print(f"FAILED: unreadable job spec {spec} ({e!r}, {os.path.getsize(spec)} bytes)", flush=True)
+                os.replace(spec, spec + ".bad")
+                with open(spec[:-len(".json")] + ".done", "w") as f:
+                    f.write(f"FAILED: unreadable job spec ({e!r})")
             continue
+        unreadable.pop(spec, None)
+        print(f"job {spec}: {job.get('kind')} {job.get('run', '')}", flush=True)
         os.remove(spec)
         try:
             result = handle(job)
@@ -237,12 +247,23 @@ def ensure_supervisor():
 def submit_job(kind, wait=600, quiet=False, **job):
     ensure_supervisor()
     name = f"{time.time_ns()}-{kind}"
+    text = json.dumps({"kind": kind, **job})
     with tempfile.TemporaryDirectory() as tmp:
         spec = Path(tmp) / f"{name}.json"
-        spec.write_text(json.dumps({"kind": kind, **job}))
-        upload(spec, f"{REMOTE}/queue/{name}.json")
-    deadline = time.time() + wait
-    while time.time() < deadline:
+        spec.write_text(text)
+        for _ in range(3):  # read the spec back: an upload can report success yet leave nothing usable
+            upload(spec, f"{REMOTE}/queue/{name}.json")
+            back = read_remote(f"{REMOTE}/queue/{name}.json")
+            done = read_remote(f"{REMOTE}/queue/{name}.done")
+            if back == text or done is not None:  # either intact, or already taken by the supervisor
+                break
+            print(f"[colab.py] job spec did not arrive intact ({None if back is None else len(back)} bytes), "
+                  f"uploading again", flush=True)
+        else:
+            sys.exit(f"could not deliver the {kind} job spec")
+    start = time.time()
+    last_check = start
+    while time.time() - start < wait:
         result = read_remote(f"{REMOTE}/queue/{name}.done")
         if result is not None:
             if not quiet:
@@ -250,8 +271,14 @@ def submit_job(kind, wait=600, quiet=False, **job):
             if result.startswith("FAILED"):
                 sys.exit(f"{kind} job failed")
             return result
+        if time.time() - last_check > 60:
+            last_check = time.time()
+            if not supervisor_alive():
+                sys.exit(f"{kind} job: the supervisor stopped (no heartbeat); see {SUPERVISOR_LOG}")
         time.sleep(5)
-    sys.exit(f"{kind} job not finished after {wait}s; check {SUPERVISOR_LOG}")
+    queued = read_remote(f"{REMOTE}/queue/{name}.json") is not None
+    sys.exit(f"{kind} job not finished after {wait}s (spec {'still queued' if queued else 'taken'}); "
+             f"see {SUPERVISOR_LOG}")
 
 
 def put_archive(archive, what, chunk=16 * 2**20):
@@ -300,7 +327,8 @@ def cmd_up():
 def cmd_sync():
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / "code.tgz"
-        tar_paths([ROOT / "src", ROOT / "requirements.txt", ROOT / "requirements-gpu.txt"], archive)
+        tar_paths([ROOT / "src", ROOT / "scripts" / "pipelines", ROOT / "requirements.txt",
+                   ROOT / "requirements-gpu.txt"], archive)
         ensure_supervisor()
         upload(archive, f"{REMOTE}/queue/code.tgz")
     submit_job("sync")
@@ -334,13 +362,28 @@ def cmd_start(run, module, *args):
     submit_job("run", run=run, cmd=f"python -u -m {module} {shlex.join(args)}")
 
 
-def cmd_follow(*runs, interval=20, fetch=True):
+def cmd_sh(run, script, *args):
+    """Run a synced shell pipeline (scripts/pipelines/*.sh) as one detached job, so the VM never waits on us."""
+    import shlex
+
+    submit_job("run", run=run, cmd=f"bash {shlex.quote(script)} {shlex.join(args)}")
+
+
+def cmd_follow(*runs, interval=20, fetch=True, startup=900):
+    """Exit status 1 if a run fails, or never starts writing its log within `startup` seconds."""
     seen = {run: None for run in runs}
     pending = set(runs)
+    failed = []
+    t0 = time.time()
     with tempfile.TemporaryDirectory() as tmp:
         while pending:
             for run in sorted(pending):
                 log = Path(tmp) / f"{run}.log"
+                if seen[run] is None and time.time() - t0 > startup:
+                    print(f"[{run}] no log after {startup}s: the job never started", flush=True)
+                    pending.discard(run)
+                    failed.append(run)
+                    continue
                 if download(f"{REMOTE}/runs/{run}/train.log", log):
                     lines = log.read_text(errors="replace").splitlines()
                     start = max(0, len(lines) - 5) if seen[run] is None else seen[run]
@@ -351,10 +394,14 @@ def cmd_follow(*runs, interval=20, fetch=True):
                 if code is not None:
                     print(f"[{run}] exited with code {code.strip()}", flush=True)
                     pending.discard(run)
+                    if code.strip() != "0":
+                        failed.append(run)
                     if fetch:
                         cmd_fetch(run)
             if pending:
                 time.sleep(interval)
+    if failed:
+        sys.exit(f"failed: {' '.join(failed)}")
 
 
 def cmd_fetch(run, *flags):
@@ -384,7 +431,7 @@ def cmd_down():
 
 
 COMMANDS = {"up": cmd_up, "sync": cmd_sync, "data": cmd_data, "setup": cmd_setup, "putdir": cmd_putdir,
-            "start": cmd_start, "follow": cmd_follow, "fetch": cmd_fetch, "status": cmd_status, "gpu": cmd_gpu,
+            "start": cmd_start, "sh": cmd_sh, "follow": cmd_follow, "fetch": cmd_fetch, "status": cmd_status, "gpu": cmd_gpu,
             "down": cmd_down}
 
 if __name__ == "__main__":
