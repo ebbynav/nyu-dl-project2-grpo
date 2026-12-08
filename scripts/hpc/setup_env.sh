@@ -39,7 +39,7 @@ conda activate /ext3/py312
 EOS
 source /ext3/env.sh
 cd "'"$PROJ"'"
-pip install -q --no-cache-dir -r requirements-gpu.txt
+pip install -q --no-cache-dir -r requirements-gpu.txt && pip install -q --no-cache-dir -r requirements.txt
 python -c "import torch, vllm, trl, transformers, peft; print(\"torch\", torch.__version__, \"cuda\", torch.version.cuda, \"vllm\", vllm.__version__, \"trl\", trl.__version__)"
 '
 echo "environment ready in $ENV"

@@ -343,7 +343,7 @@ def cmd_data():
 
 
 def cmd_setup():
-    cmd = ("pip install -q vllm && pip install -q -r requirements.txt && "
+    cmd = ("pip install -q -r requirements-gpu.txt && pip install -q -r requirements.txt && "
            "python -c 'import vllm, trl, transformers, torch; print(\"vllm\", vllm.__version__, \"trl\", trl.__version__,"
            " \"transformers\", transformers.__version__, \"torch\", torch.__version__)' && pip freeze > runs/setup/freeze.txt")
     submit_job("run", run="setup", cmd=cmd)

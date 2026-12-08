@@ -1,4 +1,5 @@
-# CUDA training with vLLM generation (Colab A100, NYU HPC, Kaggle GPU kernels).
-# Install vLLM first, so pip keeps the torch build vLLM was compiled against, then the rest.
-vllm
--r requirements.txt
+# CUDA training with vLLM generation (Colab, NYU HPC, Kaggle GPU kernels). Install in two steps:
+#   pip install -r requirements-gpu.txt && pip install -r requirements.txt
+# vLLM first, so it brings the torch build it was compiled against (2.15.0 for 0.35.0); then our pins. Resolving both
+# files together makes pip backtrack to an old vLLM without wheels and try to compile it.
+vllm==0.35.0

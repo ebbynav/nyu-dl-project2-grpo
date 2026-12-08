@@ -134,7 +134,7 @@ say(f"inputs: {len(inputs)} files", sorted(inputs)[:20])
 os.chdir(P)
 sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader")
 t0 = time.time()
-if sh("pip install -q -r requirements-gpu.txt > /kaggle/working/logs/pip.log 2>&1") != 0:
+if sh("(pip install -q -r requirements-gpu.txt && pip install -q -r requirements.txt) > /kaggle/working/logs/pip.log 2>&1") != 0:
     sh("tail -30 /kaggle/working/logs/pip.log")
     sys.exit("pip install failed")
 check = ("import torch, vllm, trl, transformers, peft; torch.ones(1).cuda(); "
