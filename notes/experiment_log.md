@@ -186,3 +186,39 @@ reward design, and model-generated traces for the 1,800 train questions.
 - The step-125 model with `decomp3` keeps its style, picks up the round-number `x 10` trick, and tries the two-part
   subtraction once.
 - So the new style has to be grown: sample many completions and keep the correct ones written in that style.
+
+### HPC wave 1 (A100, val + dev of 600)
+
+| Arm | SFT | + GRPO |
+|---|---|---|
+| LoRA all_r1 | 588 | 591 |
+| LoRA qv_r8 | 586 | 593 |
+| LoRA attn_r4 + mlp_r1 (955k) | 591 | **595** |
+| LoRA mlp_r2 | 590 | 591 |
+| Starter reward (no partial credit), from p1 SFT | – | 593 |
+| G = 16, from p1 SFT | – | 593 |
+| KL 0.04, from p1 SFT | – | 593 |
+| Oversample hard templates, from p1 SFT | – | 593 |
+| GRPO only, no SFT (decomp prompt) | – | **560** |
+
+- Every arm with SFT lands at 591–595, within noise.
+- Leaving out the SFT warm start costs about 35 questions.
+
+### Expert iteration (`runs/ei`, Colab L4)
+- SFT on round 1 + round 2 traces scores 590. GRPO from it uses cosine decay and saves every 10 steps.
+- With cosine decay, checkpoints 70–138 all score exactly 591 (296 + 295). The decay removes checkpoint-to-checkpoint
+  noise, but the level is unchanged.
+- Train saturation: of the 1,500 train_fit questions, only **27** have a pass rate below 1 under checkpoint-125 (16
+  samples, T=0.8). GRPO on train has almost no signal left, so the remaining errors are generalisation errors on
+  unseen hard questions.
+
+### Format bootstrap, first data
+- Base model with `decomp3`, 32 samples per train question:
+
+  | Template | pass@1 |
+  |---|---|
+  | `NN * NN - NN` | 0.32 |
+  | `NN + N * N` | 0.26 (the two-part instruction confuses it) |
+
+- Only 182 correct hard samples pass the style filter, covering 25/300 questions. The rest fail the filter: one-step
+  subtraction 1,447, product not split 978, subtractive split 467.
