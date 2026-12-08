@@ -23,3 +23,27 @@ Validation numbers come from `src/infer.py` (greedy, 128 tokens, float32). Test 
 - The starter-style prompt alone, about 0.50, matches the supplied GRPO baseline (0.467 public). The baseline barely moved the model.
 - The `decomp` prompt's remaining errors are mostly missing `FINAL` lines (fixed by SFT) and one-shot NN*NN products.
 - A few completions copy the example's `FINAL: 156`.
+
+## Dec 8: wave 1, run in parallel on Colab, Kaggle and NYU HPC
+
+All arms share the same rejection-sampled traces (`runs/p1/rft_decomp`, decomp prompt, 16 samples per train question).
+SFT and GRPO train on `train_fit` (1,500 questions); the dev holdout (50 per template) and val are only evaluated.
+GRPO default recipe:
+- partial-credit reward, G=8, 32 prompts per step;
+- 128 tokens, T=1.0;
+- dr_grpo loss, no reward scaling, beta 0;
+- lr 2e-5, 3 epochs.
+
+| Where | Arm | Question it answers |
+|---|---|---|
+| Colab (G4, bf16) | `p1/sft_all_r1` | SFT-only row of the report |
+| Colab | `p1/grpo_all_r1` | Our recipe, from the SFT adapter |
+| Colab | `p1/grpo_starter` | The starter baseline reimplemented: basic prompt, q,v r8, reward 1/0.1/0, G=4, 64 tokens, KL 0.04 |
+| Kaggle (T4 x2, fp16) | `abl/{all_r1,qv_r8,attn_r4_mlp_r1,mlp_r2}` | Controlled variation: LoRA placement. Same SFT then GRPO recipe; only the adapter changes |
+| HPC (A100, bf16) | `hpc/reward_starter` | Partial-credit vs the starter's reward, from the same SFT adapter |
+| HPC | `hpc/g16` | G=16 vs 8, with the same completions per step |
+| HPC | `hpc/grpo_only` | GRPO from the base model, without SFT: what does SFT buy? |
+| HPC | `hpc/beta04` | KL 0.04 vs none |
+
+The LoRA-placement arms all run on Kaggle T4s, so the hardware is the same within that comparison. The
+Kaggle `all_r1` arm also checks the Colab `all_r1` run across hardware.
