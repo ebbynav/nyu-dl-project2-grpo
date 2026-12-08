@@ -238,7 +238,8 @@ def ensure_supervisor():
             time.sleep(10)
             if supervisor_alive():
                 if sys.platform == "darwin":  # no idle sleep while connected
-                    subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(proc.pid)], start_new_session=True)
+                    subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(proc.pid)], start_new_session=True,
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
         proc.kill()
     sys.exit("the supervisor did not start; check the session with `colab status`")

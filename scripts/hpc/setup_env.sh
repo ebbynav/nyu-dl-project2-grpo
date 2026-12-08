@@ -16,7 +16,7 @@ if [ ! -f "$ENV/overlay.ext3" ]; then
     gunzip "$ENV/overlay.ext3.gz"
 fi
 if [ ! -e "$ENV/image.sif" ]; then
-    image=$(ls /share/apps/images/cuda12*cudnn*ubuntu2[24]*.sif 2>/dev/null | sort -V | tail -1 || true)
+    image=$(ls /share/apps/images/cuda13*cudnn*ubuntu*.sif /share/apps/images/cuda12*cudnn*ubuntu2[24]*.sif 2>/dev/null | head -1 || true)
     [ -n "$image" ] || image=$(ls /share/apps/images/cuda*cudnn*ubuntu*.sif | sort -V | tail -1)
     echo "image: $image"
     ln -s "$image" "$ENV/image.sif"
