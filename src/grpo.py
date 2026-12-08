@@ -61,6 +61,7 @@ def main():
     ap.add_argument("--loss-type", default="dr_grpo")
     ap.add_argument("--scale-rewards", default="none", help="group | batch | none")
     ap.add_argument("--lr", type=float, default=2e-5)
+    ap.add_argument("--lr-scheduler", default="constant_with_warmup", help="any transformers scheduler, e.g. cosine")
     ap.add_argument("--warmup-ratio", type=float, default=0.03)
     ap.add_argument("--epochs", type=float, default=3)
     ap.add_argument("--max-steps", type=int, default=-1)
@@ -95,7 +96,7 @@ def main():
     reward_funcs, reward_weights = get_reward_funcs(args.reward, args.partial_weight)
     scale = {"group": "group", "batch": "batch", "none": "none"}[args.scale_rewards]
     cfg = GRPOConfig(
-        output_dir=str(out), learning_rate=args.lr, lr_scheduler_type="constant_with_warmup",
+        output_dir=str(out), learning_rate=args.lr, lr_scheduler_type=args.lr_scheduler,
         warmup_steps=args.warmup_ratio, num_train_epochs=args.epochs, max_steps=args.max_steps,
         per_device_train_batch_size=micro, gradient_accumulation_steps=completions_per_step // micro,
         num_generations=args.num_generations, max_completion_length=args.max_completion_length,
