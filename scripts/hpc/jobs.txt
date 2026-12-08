@@ -1,5 +1,12 @@
-# Wave 1 recipe ablations on HPC A100s (bf16), all from Colab's SFT adapter unless noted. NAME|SHELL COMMAND
+# Wave 1 on HPC A100s (bf16). NAME|SHELL COMMAND
+# Controlled variation, LoRA placement: SFT on the shared RFT traces, then the same GRPO recipe; only the adapter differs.
+h_lora_all_r1|SFT='--lora all_r1' bash scripts/pipelines/variant.sh runs/hpc/lora_all_r1
+h_lora_qv_r8|SFT='--lora qv_r8' bash scripts/pipelines/variant.sh runs/hpc/lora_qv_r8
+h_lora_attn4_mlp1|SFT='--lora attn_r4_mlp_r1' bash scripts/pipelines/variant.sh runs/hpc/lora_attn4_mlp1
+h_lora_mlp_r2|SFT='--lora mlp_r2' bash scripts/pipelines/variant.sh runs/hpc/lora_mlp_r2
+# Recipe ablations from Colab's SFT adapter (compare with Colab's p1/grpo_all_r1).
 h_reward_starter|INIT=runs/p1/sft_all_r1/adapter GRPO='--reward starter' bash scripts/pipelines/variant.sh runs/hpc/reward_starter
 h_g16|INIT=runs/p1/sft_all_r1/adapter GRPO='--num-generations 16 --prompts-per-step 16' bash scripts/pipelines/variant.sh runs/hpc/g16
-h_grpo_only|SFT=skip GRPO='--prompt decomp --lora all_r1' bash scripts/pipelines/variant.sh runs/hpc/grpo_only
 h_beta04|INIT=runs/p1/sft_all_r1/adapter GRPO='--beta 0.04' bash scripts/pipelines/variant.sh runs/hpc/beta04
+# GRPO from the base model, no SFT.
+h_grpo_only|SFT=skip GRPO='--prompt decomp --lora all_r1' bash scripts/pipelines/variant.sh runs/hpc/grpo_only

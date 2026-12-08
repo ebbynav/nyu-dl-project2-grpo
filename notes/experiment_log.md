@@ -36,14 +36,32 @@ GRPO default recipe:
 
 | Where | Arm | Question it answers |
 |---|---|---|
-| Colab (G4, bf16) | `p1/sft_all_r1` | SFT-only row of the report |
+| Colab (L4, bf16) | `p1/sft_all_r1` | SFT-only row of the report |
 | Colab | `p1/grpo_all_r1` | Our recipe, from the SFT adapter |
 | Colab | `p1/grpo_starter` | The starter baseline reimplemented: basic prompt, q,v r8, reward 1/0.1/0, G=4, 64 tokens, KL 0.04 |
-| Kaggle (T4 x2, fp16) | `abl/{all_r1,qv_r8,attn_r4_mlp_r1,mlp_r2}` | Controlled variation: LoRA placement. Same SFT then GRPO recipe; only the adapter changes |
+| HPC (A100, bf16) | `hpc/lora_{all_r1,qv_r8,attn4_mlp1,mlp_r2}` | Controlled variation: LoRA placement. Same SFT then GRPO recipe; only the adapter changes |
 | HPC (A100, bf16) | `hpc/reward_starter` | Partial-credit vs the starter's reward, from the same SFT adapter |
 | HPC | `hpc/g16` | G=16 vs 8, with the same completions per step |
 | HPC | `hpc/grpo_only` | GRPO from the base model, without SFT: what does SFT buy? |
 | HPC | `hpc/beta04` | KL 0.04 vs none |
 
-The LoRA-placement arms all run on Kaggle T4s, so the hardware is the same within that comparison. The
-Kaggle `all_r1` arm also checks the Colab `all_r1` run across hardware.
+The LoRA-placement arms all run on HPC A100s, so the hardware is the same within that comparison. The HPC
+`lora_all_r1` arm also checks Colab's `all_r1` run across hardware (L4 there). Kaggle waits on phone verification
+of the account (GPU and internet are off until then); it will take seeds and later ablations.
+
+## Dec 8: rejection sampling (Colab L4, decomp prompt, 16 samples at T=0.8 per train question, 290 s)
+
+| Template | pass@1 | pass@16 | Distinct correct traces kept (at most 4 per question) |
+|---|---|---|---|
+| `NN + NN` / `NN - NN` | 0.75 / 0.72 | 1.00 / 0.99 | 594 / 550 |
+| `NN * N` | 0.32 | 0.96 | 542 |
+| `NN + N * N` | 0.71 | 1.00 | 714 |
+| `(NN - NN) * N` | 0.94 | 1.00 | 317 |
+| `NN * NN - NN` | 0.37 | 0.91 | 609 |
+
+- 3,326 traces in all. `NN * N`'s low pass@1 is mostly the missing `FINAL` line, which SFT fixes.
+- `NN * NN - NN`: 28 of 300 questions have no correct sample in 16 tries.
+- Among all its samples, one-shot products (`33 * 50 = 1650`) are right 49% of the time and decomposed ones
+  (`76 * 92 = 76 * 90 + 76 * 2 = ...`) 42%: the base model slips on partial products too.
+- The kept traces are 406 decomposed and 201 one-shot. Which style GRPO converges to, and which is more reliable after
+  training, is a question for wave 2.
