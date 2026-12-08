@@ -1,0 +1,152 @@
+"""Scripted SFT traces: a worked solution for every train question, written by one fixed procedure.
+
+Team decision (Dec 8): SFT may use traces written by a script for the provided train questions, checked against
+their train labels. No new questions are made; Python arithmetic is used only here, to write training data, and at
+inference the model works alone (one greedy completion, no tools).
+
+The procedure keeps every step to an operation the model does reliably. scripts/error_taxonomy.py measured the
+failures of checkpoint-125: additions and subtractions of 3-4 digit numbers that carry or borrow more than once in
+one step (`NNNN - NN` with 3 borrows wrong 20% of the time). Every step here is a one-digit product, a sum of a
+round number and a two-digit number, or a two-digit addition/subtraction, which the model already does at ~100%.
+Big numbers are added and subtracted in two-digit chunks, the last two digits first, so no step has to foresee a
+carry; the next line's header (or FINAL) puts the chunks back together:
+    Problem: 57 * 86 - 48
+    57 * 8 = 456
+    57 * 6 = 342
+    4560 + 342: 60 + 42 = 102, 45 + 3 + 1 = 49
+    4902 - 48: 102 - 48 = 54, 49 - 1 = 48
+    FINAL: 4854
+Every hard trace fits in 100 tokens (128 allowed). One-digit products are single steps: checkpoint-125 gets them
+wrong 0.06% of the time, and expanding them (`57 * 8 = 400 + 56 = 456`) would push hard traces to ~118 tokens.
+
+usage: python scripts/make_traces.py --style chunk --out runs/traces/chunk [--split train]
+writes DIR/data.jsonl (src.rft format, for src.sft) and DIR/stats.json (prompt, token lengths)
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.data import load_rows  # noqa: E402
+from src.prompts import PROMPTS  # noqa: E402
+
+MAX_TOKENS = 128
+
+
+def mul1(x: int, d: int, expand: bool = False) -> str:
+    """x * d for a number x and one digit d. Expanded: tens part plus ones part (`57 * 8 = 400 + 56 = 456`)."""
+    t, o = divmod(x, 10)
+    if not expand or t == 0 or o == 0 or d <= 1:
+        return f"{x} * {d} = {x * d}"
+    return f"{x} * {d} = {t * 10 * d} + {o * d} = {x * d}"
+
+
+def add_chunks(x: int, y: int) -> tuple[str, int]:
+    """x + y in base-100 chunks, low chunk first: `4560 + 342: 60 + 42 = 102, 45 + 3 + 1 = 49, so 4902`."""
+    xh, xl = divmod(x, 100)
+    yh, yl = divmod(y, 100)
+    low = xl + yl
+    k, low2 = divmod(low, 100)
+    high = xh + yh + k
+    s = high * 100 + low2
+    assert s == x + y
+    carry = " + 1" if k else ""
+    return f"{x} + {y}: {xl:02d} + {yl:02d} = {low:02d}, {xh} + {yh}{carry} = {high}", s
+
+
+def sub_chunks(x: int, c: int) -> tuple[str, int]:
+    """x - c for a two-digit c, low chunk first, borrowing 100 when needed: `4902 - 48: 102 - 48 = 54, 49 - 1 = 48`."""
+    assert 10 <= c <= 99 and x >= c
+    xh, xl = divmod(x, 100)
+    r = x - c
+    if xl >= c:
+        return f"{x} - {c}: {xl:02d} - {c} = {xl - c:02d}", r
+    return f"{x} - {c}: 1{xl:02d} - {c} = {xl + 100 - c:02d}, {xh} - 1 = {xh - 1}", r
+
+
+def chunk(expression: str, expand: bool = False) -> tuple[str, int]:
+    """Scripted solution of one question in the `chunk` procedure; returns (completion, answer)."""
+    e = expression.replace(" ", "")
+    if m := re.fullmatch(r"(\d+)\*(\d+)-(\d+)", e):  # NN * NN - NN
+        a, b, c = map(int, m.groups())
+        b1, b0 = divmod(b, 10)
+        lines = [mul1(a, b1, expand)]  # a * (tens digit of b); its value times 10 is a * (b rounded down)
+        s = a * b
+        if b0:
+            lines.append(mul1(a, b0, expand))
+            line, s = add_chunks(a * b1 * 10, a * b0)
+            lines.append(line)
+        line, r = sub_chunks(s, c)
+        lines.append(line)
+    elif m := re.fullmatch(r"\((\d+)-(\d+)\)\*(\d+)", e):  # (NN - NN) * N
+        a, b, d = map(int, m.groups())
+        lines = [f"{a} - {b} = {a - b}", mul1(a - b, d, expand)]
+        r = (a - b) * d
+    elif m := re.fullmatch(r"(\d+)\+(\d+)\*(\d+)", e):  # NN + N * N
+        a, d1, d2 = map(int, m.groups())
+        r = a + d1 * d2
+        lines = [f"{a} + {d1} * {d2} = {a} + {d1 * d2} = {r}"]
+    elif m := re.fullmatch(r"(\d+)\*(\d+)", e):  # NN * N
+        a, d = map(int, m.groups())
+        lines, r = [mul1(a, d, expand)], a * d
+    elif m := re.fullmatch(r"(\d+)([+-])(\d+)", e):  # NN + NN, NN - NN
+        a, op, b = m.groups()
+        r = int(a) + int(b) if op == "+" else int(a) - int(b)
+        lines = [f"{a} {op} {b} = {r}"]
+    else:
+        raise ValueError(f"no procedure for {expression!r}")
+    return "\n".join(lines + [f"FINAL: {r}"]), r
+
+
+STYLES = {"chunk": chunk}
+
+
+def check_prompt(style: str):
+    """The worked examples in the style's prompt must be exactly what the procedure writes."""
+    system = PROMPTS[style]["system"]
+    examples = re.findall(r"Problem: (.+)\n((?:.+\n)*?FINAL: -?\d+)", system)
+    assert examples, f"prompt {style} has no worked examples"
+    for problem, body in examples:
+        want, _ = STYLES[style](problem)
+        assert body == want, f"prompt example for {problem} differs from the procedure:\n{body}\n---\n{want}"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--style", default="chunk", choices=sorted(STYLES))
+    ap.add_argument("--split", default="train", help="train questions only (train, train_fit, train_nofoldK, ...)")
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    if args.style in PROMPTS:
+        check_prompt(args.style)
+    prompt = args.style if args.style in PROMPTS else "chunk"
+    from src.modeling import load_tokenizer
+    tok = load_tokenizer()
+
+    rows = load_rows(args.split)
+    assert rows and all(r["id"].startswith("train_") and r.get("answer") is not None for r in rows), "train only"
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    lengths = collections.defaultdict(list)
+    with open(out / "data.jsonl", "w") as f:
+        for r in rows:
+            completion, ans = STYLES[args.style](r["expression"])
+            assert ans == int(r["answer"]), f"{r['id']}: procedure gives {ans}, label {r['answer']}"
+            n = len(tok(completion + "<|im_end|>", add_special_tokens=False)["input_ids"])
+            assert n <= MAX_TOKENS, f"{r['id']}: {n} tokens"
+            lengths[r["template"]].append(n)
+            f.write(json.dumps({"id": r["id"], "expression": r["expression"], "template": r["template"],
+                                "difficulty": r["difficulty"], "completion": completion, "n_tokens": n}) + "\n")
+    stats = {"prompt": prompt, "style": args.style, "split": args.split, "rows": len(rows),
+             "tokens": {t: {"mean": round(sum(v) / len(v), 1), "max": max(v)} for t, v in sorted(lengths.items())}}
+    (out / "stats.json").write_text(json.dumps(stats, indent=1))
+    print(json.dumps(stats, indent=1))
+
+
+if __name__ == "__main__":
+    main()

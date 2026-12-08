@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Scripted-trace SFT (scripts/make_traces.py), measured on held-out questions, then optionally GRPO.
+#   1. write the scripted traces for all train questions (src.sft keeps only the questions of SPLIT)
+#   2. SFT a new adapter on SPLIT -> greedy eval on each EVAL split
+#   3. if GRPO=1: GRPO from it on SPLIT (cosine LR decay, checkpoint every 10 steps) -> eval, checkpoint sweep
+# usage: [STYLE=chunk] [EPOCHS=4] [LORA=all_r1] [GRPO=0] bash scripts/pipelines/scripted.sh OUT [SPLIT] [EVAL...]
+#   e.g. bash scripts/pipelines/scripted.sh runs/scr/f0 train_nofold0 fold0 validation
+#        GRPO=1 bash scripts/pipelines/scripted.sh runs/scr/fit train_fit validation dev
+set -uo pipefail
+R=$1; SPLIT=${2:-train_fit}; shift $(( $# >= 2 ? 2 : $# )); EVALS=${*:-validation dev}
+STYLE=${STYLE:-chunk}; EPOCHS=${EPOCHS:-4}; LORA=${LORA:-all_r1}; GRPO=${GRPO:-0}
+stage() { echo; echo "=== $(date -u +%H:%M:%S) $*"; }
+evaluate() {
+  for s in $EVALS; do
+    stage "eval $1 on $s"
+    python -u -m src.infer --adapter "$1/adapter" --split "$s" --batch-size 64 --out "$1/eval_$s"
+  done
+}
+mkdir -p "$R"
+stage "scripted traces ($STYLE)"
+python -u scripts/make_traces.py --style "$STYLE" --split train --out "$R/traces" || exit 1
+stage "sft on $SPLIT ($EPOCHS epochs, lora $LORA)"
+python -u -m src.sft --data "$R/traces/data.jsonl" --lora "$LORA" --split "$SPLIT" --epochs "$EPOCHS" --out "$R/sft" || exit 1
+evaluate "$R/sft"
+if [ "$GRPO" = 1 ]; then
+  stage "grpo on $SPLIT"
+  python -u -m src.grpo --init-adapter "$R/sft/adapter" --split "$SPLIT" --use-vllm --lr-scheduler cosine --save-steps 10 \
+    --out "$R/grpo" || exit 1
+  evaluate "$R/grpo"
+fi
+stage done

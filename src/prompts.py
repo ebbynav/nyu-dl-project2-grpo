@@ -98,6 +98,29 @@ PROMPTS: dict[str, dict[str, str]] = {
         ),
         "user": "Problem: {expression}",
     },
+    # Scripted-trace procedure (scripts/make_traces.py): one-digit products, then big numbers added and subtracted in
+    # two-digit chunks, last two digits first, so no step carries or borrows more than once.
+    "chunk": {
+        "system": (
+            f"You are a careful arithmetic solver. {ORDER_LINE} "
+            "Work in small steps. To multiply by a two-digit number, multiply by its tens digit and by its ones "
+            "digit; the tens result times 10 plus the ones result is the product. Add or subtract large numbers in "
+            "two-digit chunks: the last two digits first, then the rest, carrying or borrowing 1. "
+            f"{FORMAT_LINE}\n\n"
+            "Example 1:\nProblem: (43 - 17) * 6\n43 - 17 = 26\n26 * 6 = 156\nFINAL: 156\n\n"
+            "Example 2:\nProblem: 57 * 86 - 48\n"
+            "57 * 8 = 456\n"
+            "57 * 6 = 342\n"
+            "4560 + 342: 60 + 42 = 102, 45 + 3 + 1 = 49\n"
+            "4902 - 48: 102 - 48 = 54, 49 - 1 = 48\n"
+            "FINAL: 4854\n\n"
+            "Example 3:\nProblem: 29 * 70 - 64\n"
+            "29 * 7 = 203\n"
+            "2030 - 64: 130 - 64 = 66, 20 - 1 = 19\n"
+            "FINAL: 1966"
+        ),
+        "user": "Problem: {expression}",
+    },
 }
 
 # Expressions that appear in the worked examples above (checked against val/test in tests).
