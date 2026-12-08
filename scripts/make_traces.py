@@ -46,6 +46,30 @@ def mul1(x: int, d: int, expand: bool = False) -> str:
     return f"{x} * {d} = {t * 10 * d} + {o * d} = {x * d}"
 
 
+def add_chunks_u(x: int, y: int) -> tuple[str, int]:
+    """Branch-free x + y: the low sum always has 3 digits and its first digit is always added as the carry:
+    `4320 + 378: 20 + 78 = 098, 43 + 3 + 0 = 46`."""
+    xh, xl = divmod(x, 100)
+    yh, yl = divmod(y, 100)
+    low = xl + yl
+    k = low // 100
+    high = xh + yh + k
+    assert high * 100 + low % 100 == x + y
+    return f"{x} + {y}: {xl:02d} + {yl:02d} = {low:03d}, {xh} + {yh} + {k} = {high}", x + y
+
+
+def sub_chunks_u(x: int, c: int) -> tuple[str, int]:
+    """Branch-free x - c: always borrow 100 for the low chunk, then add back the first digit of the 3-digit result:
+    `2236 - 32: 136 - 32 = 104, 22 - 1 + 1 = 22` and `4902 - 48: 102 - 48 = 054, 49 - 1 + 0 = 48`."""
+    assert 10 <= c <= 99 and x >= c
+    xh, xl = divmod(x, 100)
+    low = 100 + xl - c
+    k = low // 100
+    high = xh - 1 + k
+    assert high * 100 + low % 100 == x - c
+    return f"{x} - {c}: 1{xl:02d} - {c} = {low:03d}, {xh} - 1 + {k} = {high}", x - c
+
+
 def add_chunks(x: int, y: int) -> tuple[str, int]:
     """x + y in base-100 chunks, low chunk first: `4560 + 342: 60 + 42 = 102, 45 + 3 + 1 = 49, so 4902`."""
     xh, xl = divmod(x, 100)
@@ -69,8 +93,10 @@ def sub_chunks(x: int, c: int) -> tuple[str, int]:
     return f"{x} - {c}: 1{xl:02d} - {c} = {xl + 100 - c:02d}, {xh} - 1 = {xh - 1}", r
 
 
-def chunk(expression: str, expand: bool = False) -> tuple[str, int]:
-    """Scripted solution of one question in the `chunk` procedure; returns (completion, answer)."""
+def chunk(expression: str, expand: bool = False, uniform: bool = False) -> tuple[str, int]:
+    """Scripted solution of one question in the `chunk` procedure (`chunk2` with uniform=True: no branches, the carry
+    or borrow is always written as a digit); returns (completion, answer)."""
+    add, sub = (add_chunks_u, sub_chunks_u) if uniform else (add_chunks, sub_chunks)
     e = expression.replace(" ", "")
     if m := re.fullmatch(r"(\d+)\*(\d+)-(\d+)", e):  # NN * NN - NN
         a, b, c = map(int, m.groups())
@@ -79,9 +105,9 @@ def chunk(expression: str, expand: bool = False) -> tuple[str, int]:
         s = a * b
         if b0:
             lines.append(mul1(a, b0, expand))
-            line, s = add_chunks(a * b1 * 10, a * b0)
+            line, s = add(a * b1 * 10, a * b0)
             lines.append(line)
-        line, r = sub_chunks(s, c)
+        line, r = sub(s, c)
         lines.append(line)
     elif m := re.fullmatch(r"\((\d+)-(\d+)\)\*(\d+)", e):  # (NN - NN) * N
         a, b, d = map(int, m.groups())
@@ -103,7 +129,7 @@ def chunk(expression: str, expand: bool = False) -> tuple[str, int]:
     return "\n".join(lines + [f"FINAL: {r}"]), r
 
 
-STYLES = {"chunk": chunk}
+STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True)}
 
 
 def check_prompt(style: str):

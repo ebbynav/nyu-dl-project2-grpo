@@ -121,6 +121,31 @@ PROMPTS: dict[str, dict[str, str]] = {
         ),
         "user": "Problem: {expression}",
     },
+    # chunk without branches (scripts/make_traces.py chunk2): the first fold-0 test showed the model's errors in `chunk`
+    # were the decisions (borrow or not, carry or not), not the arithmetic. Here the low chunk always has 3 digits,
+    # subtraction always borrows, and the carry is always the first digit of the low result.
+    "chunk2": {
+        "system": (
+            f"You are a careful arithmetic solver. {ORDER_LINE} "
+            "Work in small steps. To multiply by a two-digit number, multiply by its tens digit and by its ones "
+            "digit; the tens result times 10 plus the ones result is the product. Add or subtract large numbers in "
+            "two-digit chunks: write the last two digits' result with 3 digits, then add its first digit to the rest. "
+            "To subtract, always borrow 100 for the last two digits and take 1 from the rest. "
+            f"{FORMAT_LINE}\n\n"
+            "Example 1:\nProblem: (43 - 17) * 6\n43 - 17 = 26\n26 * 6 = 156\nFINAL: 156\n\n"
+            "Example 2:\nProblem: 57 * 86 - 48\n"
+            "57 * 8 = 456\n"
+            "57 * 6 = 342\n"
+            "4560 + 342: 60 + 42 = 102, 45 + 3 + 1 = 49\n"
+            "4902 - 48: 102 - 48 = 054, 49 - 1 + 0 = 48\n"
+            "FINAL: 4854\n\n"
+            "Example 3:\nProblem: 29 * 70 - 64\n"
+            "29 * 7 = 203\n"
+            "2030 - 64: 130 - 64 = 066, 20 - 1 + 0 = 19\n"
+            "FINAL: 1966"
+        ),
+        "user": "Problem: {expression}",
+    },
 }
 
 # Expressions that appear in the worked examples above (checked against val/test in tests).
