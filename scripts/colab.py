@@ -328,8 +328,8 @@ def cmd_up():
 def cmd_sync():
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / "code.tgz"
-        tar_paths([ROOT / "src", ROOT / "scripts" / "pipelines", ROOT / "requirements.txt",
-                   ROOT / "requirements-gpu.txt"], archive)
+        tar_paths([ROOT / "src", ROOT / "scripts" / "pipelines", *sorted((ROOT / "scripts").glob("*.py")),
+                   ROOT / "requirements.txt", ROOT / "requirements-gpu.txt"], archive)
         ensure_supervisor()
         upload(archive, f"{REMOTE}/queue/code.tgz")
     submit_job("sync")

@@ -18,3 +18,5 @@ h_oof3|bash scripts/pipelines/oof.sh 3
 h_oof4|bash scripts/pipelines/oof.sh 4
 h_rft_decomp3|python -u -m src.rft --prompt decomp3 --split train --n 32 --temperature 0.8 --keep 8 --engine vllm --out runs/hpc/rft_decomp3
 h_fmt_decomp3|bash scripts/pipelines/fmt.sh decomp3 runs/hpc/fmt_decomp3
+h_scr_fit|GRPO=1 bash scripts/pipelines/scripted.sh runs/hpc/scr_fit train_fit validation dev
+h_scr_f1|bash scripts/pipelines/scripted.sh runs/hpc/scr_f1 train_nofold1 fold1 validation
