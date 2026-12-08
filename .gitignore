@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
+
+# competition data is downloaded with the Kaggle CLI (see README)
+data/
+
+# large run artifacts; adapters that matter are copied to final/ or released
+runs/**/checkpoint-*/
+runs/**/*.safetensors
+runs/**/*.pt
+!final/**
+wandb/

@@ -1,0 +1,4 @@
+# CUDA training with vLLM generation (Colab A100, NYU HPC, Kaggle GPU kernels).
+# Install vLLM first, so pip keeps the torch build vLLM was compiled against, then the rest.
+vllm
+-r requirements.txt
