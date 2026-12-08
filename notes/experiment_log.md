@@ -262,3 +262,22 @@ trace is 122 tokens. SFT only, trained on train without fold 0:
 | `chunk3`, 12 epochs | **359/360** | **299/300** |
 
 The few errors left are scattered: `640 + 64 = 604`, `11 + 87 = 108`, `53 + 6 = 69` (a copy slip), `270 + 27 = 397`.
+
+`chunk3`, 12 epochs, more evidence (Dec 8):
+
+| Model | Held-out | val | Notes |
+|---|---|---|---|
+| Trained without fold 1 (HPC A100, SFT took 8 min) | fold1 **360/360** | 299/300 | |
+| Trained on all 1,800 (`c3e12_s0`, Colab L4, 66 min) | n/a | **299/300** | the candidate; test CSV made, not submitted |
+
+The candidate's one val miss: `70 * 87 - 34` writes `56 + 4 + 0 = 50` (should be 60).
+
+### Near-miss analysis (`scripts/margins.py`)
+Greedy accuracy on 300-360 questions moves by 1-2 between good models, which is noise. `margins.py` feeds each
+labelled held-out question's scripted reference trace to the model teacher-forced and records, for every completion
+token, the probability of the reference token and whether it is the top choice. Greedy decoding reproduces the
+reference exactly when every reference token is the top choice, so "flips" are the actual errors and tokens with
+p < 0.9 or p < 0.99 are near-misses. Test questions are refused (no test answer is ever computed).
+
+Validation check on the candidate: 1 question with a flip (exactly the one greedy miss, at `56 + 4 + 0 = [6]`,
+p = 0.20); 3 questions with a token below 0.9; 9 below 0.99; total NLL 2.15 over 11,763 tokens.
