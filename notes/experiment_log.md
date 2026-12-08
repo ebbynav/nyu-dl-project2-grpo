@@ -251,3 +251,14 @@ Fold-0 test: SFT only, all_r1, 4 epochs, trained on train without fold 0.
 - `chunk2` removes every branch: the low chunk is always written with 3 digits, subtraction always borrows, and the
   carry is always that chunk's first digit.
 - (The chunk2 commit message says chunk scored 283/300 on val; the correct figure is 289/300.)
+
+Products written out (`chunk3`: `56 * 7 = 350 + 42 = 392`); over every possible `NN * NN - NN` question the longest
+trace is 122 tokens. SFT only, trained on train without fold 0:
+
+| Variant | fold0 | val |
+|---|---|---|
+| `chunk2`, 8 epochs | 355/360 (hard 0.967, `NN * N` 0.950) | 296/300 |
+| `chunk3`, 8 epochs | 358/360 (hard **1.000**) | 297/300 |
+| `chunk3`, 12 epochs | **359/360** | **299/300** |
+
+The few errors left are scattered: `640 + 64 = 604`, `11 + 87 = 108`, `53 + 6 = 69` (a copy slip), `270 + 27 = 397`.

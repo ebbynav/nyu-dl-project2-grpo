@@ -3,12 +3,12 @@
 #   1. write the scripted traces for all train questions (src.sft keeps only the questions of SPLIT)
 #   2. SFT a new adapter on SPLIT -> greedy eval on each EVAL split
 #   3. if GRPO=1: GRPO from it on SPLIT (cosine LR decay, checkpoint every 10 steps) -> eval, checkpoint sweep
-# usage: [STYLE=chunk2] [EPOCHS=4] [LORA=all_r1] [GRPO=0] bash scripts/pipelines/scripted.sh OUT [SPLIT] [EVAL...]
+# usage: [STYLE=chunk3] [EPOCHS=12] [LORA=all_r1] [GRPO=0] bash scripts/pipelines/scripted.sh OUT [SPLIT] [EVAL...]
 #   e.g. bash scripts/pipelines/scripted.sh runs/scr/f0 train_nofold0 fold0 validation
 #        GRPO=1 bash scripts/pipelines/scripted.sh runs/scr/fit train_fit validation dev
 set -uo pipefail
 R=$1; SPLIT=${2:-train_fit}; shift $(( $# >= 2 ? 2 : $# )); EVALS=${*:-validation dev}
-STYLE=${STYLE:-chunk2}; EPOCHS=${EPOCHS:-4}; LORA=${LORA:-all_r1}; GRPO=${GRPO:-0}
+STYLE=${STYLE:-chunk3}; EPOCHS=${EPOCHS:-12}; LORA=${LORA:-all_r1}; GRPO=${GRPO:-0}
 stage() { echo; echo "=== $(date -u +%H:%M:%S) $*"; }
 evaluate() {
   for s in $EVALS; do
