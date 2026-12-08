@@ -8,5 +8,6 @@ h_lora_mlp_r2|SFT='--lora mlp_r2' bash scripts/pipelines/variant.sh runs/hpc/lor
 h_reward_starter|INIT=runs/p1/sft_all_r1/adapter GRPO='--reward starter' bash scripts/pipelines/variant.sh runs/hpc/reward_starter
 h_g16|INIT=runs/p1/sft_all_r1/adapter GRPO='--num-generations 16 --prompts-per-step 16' bash scripts/pipelines/variant.sh runs/hpc/g16
 h_beta04|INIT=runs/p1/sft_all_r1/adapter GRPO='--beta 0.04' bash scripts/pipelines/variant.sh runs/hpc/beta04
+h_oversample|INIT=runs/p1/sft_all_r1/adapter GRPO='--oversample NN*NN-NN=3,NN*N=2' bash scripts/pipelines/variant.sh runs/hpc/oversample
 # GRPO from the base model, no SFT.
 h_grpo_only|SFT=skip GRPO='--prompt decomp --lora all_r1' bash scripts/pipelines/variant.sh runs/hpc/grpo_only

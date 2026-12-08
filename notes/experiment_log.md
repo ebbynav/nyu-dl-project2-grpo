@@ -44,6 +44,7 @@ GRPO default recipe:
 | HPC | `hpc/g16` | G=16 vs 8, with the same completions per step |
 | HPC | `hpc/grpo_only` | GRPO from the base model, without SFT: what does SFT buy? |
 | HPC | `hpc/beta04` | KL 0.04 vs none |
+| HPC | `hpc/oversample` | Curriculum: `NN * NN - NN` questions 3x and `NN * N` 2x in GRPO. The SFT model already samples about 97% correct, so most groups give no gradient |
 
 The LoRA-placement arms all run on HPC A100s, so the hardware is the same within that comparison. The HPC
 `lora_all_r1` arm also checks Colab's `all_r1` run across hardware (L4 there). Kaggle waits on phone verification
@@ -65,3 +66,12 @@ of the account (GPU and internet are off until then); it will take seeds and lat
   (`76 * 92 = 76 * 90 + 76 * 2 = ...`) 42%: the base model slips on partial products too.
 - The kept traces are 406 decomposed and 201 one-shot. Which style GRPO converges to, and which is more reliable after
   training, is a question for wave 2.
+
+## Dec 8: SFT-only adapter `p1/sft_all_r1` (Colab L4, bf16; all_r1, 549,888 params; 2 epochs on the train_fit traces, 242 s)
+
+| Split | Acc | Easy | Medium | Hard | `NN * N` | `NN * NN - NN` | Format | Tokens (mean / max) |
+|---|---|---|---|---|---|---|---|---|
+| val | **0.983 (295/300)** | 1.00 | 0.99 | 0.96 | 0.98 | 0.92 | strict 1.000, 0 truncated | 25.5 / 74 |
+| dev | 0.990 (297/300) | 1.00 | 1.00 | 0.97 | 1.00 | 0.94 | strict 1.000, 0 truncated | 27.2 / 76 |
+
+SFT fixes the format completely. The remaining errors are almost all `NN * NN - NN` products, which is what GRPO has to fix.

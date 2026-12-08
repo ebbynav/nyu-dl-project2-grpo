@@ -30,11 +30,15 @@ from .trainlog import JsonlLogger, gpu_name
 
 
 def oversampled(rows: list[dict], spec: str | None) -> list[dict]:
-    """spec like 'NN * NN - NN=3,NN + N * N=2' repeats those templates' questions (curriculum reweighting)."""
+    """spec like 'NN*NN-NN=3,NN*N=2' repeats those templates' questions (curriculum reweighting). Spaces in template
+    names are optional, so the spec survives shell word splitting."""
     if not spec:
         return rows
-    factors = {k.strip(): int(v) for k, v in (part.split("=") for part in spec.split(","))}
-    return [r for r in rows for _ in range(factors.get(r["template"], 1))]
+    key = lambda t: t.replace(" ", "")
+    factors = {key(k): int(v) for k, v in (part.rsplit("=", 1) for part in spec.split(","))}
+    unknown = set(factors) - {key(r["template"]) for r in rows}
+    assert not unknown, f"unknown templates in --oversample: {unknown}"
+    return [r for r in rows for _ in range(factors.get(key(r["template"]), 1))]
 
 
 def main():
