@@ -94,3 +94,26 @@ GRPO did not help, and on dev it hurt.
   - Drift from the SFT policy at T=1.0. The `hpc/beta04` arm tests this.
 - Next: evaluate the saved checkpoints (every 25 steps) to see whether the drop is gradual. Select on val + dev
   together (600 questions), because one model's errors per split are only 3–7.
+
+### Checkpoints of `p1/grpo_all_r1` (greedy val/dev; `scripts/pipelines/eval_ckpts.sh`)
+
+| Step | val | dev | val + dev |
+|---|---|---|---|
+| SFT (step 0) | 295 | 297 | 592 |
+| 25 | 294 | 297 | 591 |
+| 50 | 294 | 297 | 591 |
+| 75 | 296 | 298 | 594 |
+| 100 | 296 | 297 | 593 |
+| **125** | **298** | **298** | **596** |
+| 138 (final) | 294 | 293 | 587 |
+
+- Step 138 reproduces the final adapter's evaluation exactly, so the evaluation is deterministic.
+- The learning rate is *constant* at 2e-5 after warmup (`constant_with_warmup`), so the policy keeps moving to the
+  last step. Neighbouring checkpoints differ by 3–9 questions on 600, which is roughly noise. A run's last step is
+  not its best.
+- About a quarter of the late steps have grad norm 0 (every group all correct). The signal is sparse.
+- Changes for wave 2:
+  - Decay the learning rate (cosine to 0) or keep an EMA of the LoRA weights.
+  - Save every 10 steps and pick the checkpoint by val + dev.
+  - Concentrate the batch on questions that still fail, through oversampling or dropping all-correct groups.
+- Candidate: `checkpoint-125` (596/600). Its test CSV is at `ckpt_eval/submission_test_ckpt125.csv`; it has not been submitted.
