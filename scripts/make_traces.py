@@ -129,7 +129,10 @@ def chunk(expression: str, expand: bool = False, uniform: bool = False) -> tuple
     return "\n".join(lines + [f"FINAL: {r}"]), r
 
 
-STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True)}
+STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True),
+          # chunk2 with one-digit products written out (`56 * 7 = 350 + 42 = 392`): after chunk2, most remaining
+          # fold-0 errors were one-step products. Worst case over every NN * NN - NN question: 122 tokens.
+          "chunk3": lambda e: chunk(e, expand=True, uniform=True)}
 
 
 def check_prompt(style: str):

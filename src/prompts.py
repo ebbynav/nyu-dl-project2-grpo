@@ -146,6 +146,29 @@ PROMPTS: dict[str, dict[str, str]] = {
         ),
         "user": "Problem: {expression}",
     },
+    # chunk2 with one-digit products written out as tens part plus ones part (scripts/make_traces.py chunk3).
+    "chunk3": {
+        "system": (
+            f"You are a careful arithmetic solver. {ORDER_LINE} "
+            "Work in small steps. To multiply a two-digit number by one digit, multiply its tens and its ones, then "
+            "add. To multiply by a two-digit number, multiply by its tens digit and by its ones digit; the tens "
+            "result times 10 plus the ones result is the product. Add or subtract large numbers in two-digit chunks: "
+            "write the last two digits' result with 3 digits, then add its first digit to the rest. To subtract, "
+            f"always borrow 100 for the last two digits and take 1 from the rest. {FORMAT_LINE}\n\n"
+            "Example 1:\nProblem: (43 - 17) * 6\n43 - 17 = 26\n26 * 6 = 120 + 36 = 156\nFINAL: 156\n\n"
+            "Example 2:\nProblem: 57 * 86 - 48\n"
+            "57 * 8 = 400 + 56 = 456\n"
+            "57 * 6 = 300 + 42 = 342\n"
+            "4560 + 342: 60 + 42 = 102, 45 + 3 + 1 = 49\n"
+            "4902 - 48: 102 - 48 = 054, 49 - 1 + 0 = 48\n"
+            "FINAL: 4854\n\n"
+            "Example 3:\nProblem: 29 * 70 - 64\n"
+            "29 * 7 = 140 + 63 = 203\n"
+            "2030 - 64: 130 - 64 = 066, 20 - 1 + 0 = 19\n"
+            "FINAL: 1966"
+        ),
+        "user": "Problem: {expression}",
+    },
 }
 
 # Expressions that appear in the worked examples above (checked against val/test in tests).
