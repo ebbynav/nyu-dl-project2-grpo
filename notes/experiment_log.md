@@ -222,3 +222,32 @@ reward design, and model-generated traces for the 1,800 train questions.
 
 - Only 182 correct hard samples pass the style filter, covering 25/300 questions. The rest fail the filter: one-step
   subtraction 1,447, product not split 978, subtractive split 467.
+
+### Narrowing the gap: out-of-fold estimate (Dec 8)
+- 5-fold out-of-fold SFT, old recipe (model's own traces, all_r1): **1758/1800 = 97.7%**.
+  - 39 of the 42 misses are `NN * NN - NN`, which is at **87%** out of fold; every other template is at about 100%.
+  - At that rate, about 4 misses on the 30 hard-template public questions are expected. Public 173/180 is in line
+    with it; the 596/600 of checkpoint-125 on val + dev was partly selection luck.
+- Old recipe, SFT then GRPO, on held-out folds:
+
+  | Fold | Score | Hard template |
+  |---|---|---|
+  | 1 | 358/360 | 0.967 |
+  | 2 | 347/360 | 0.800 |
+
+  GRPO's held-out gain is inconsistent.
+
+### Scripted traces (team decision Dec 8; `scripts/make_traces.py`)
+Fold-0 test: SFT only, all_r1, 4 epochs, trained on train without fold 0.
+
+| Traces | fold0 | Hard (fold0) | val | Hard (val) |
+|---|---|---|---|---|
+| Old recipe (model's own traces) | 353/360 | 0.883 | 290/300 | 0.84 |
+| `chunk` (branching borrow/carry) | 347/360 | 0.800 | 289/300 | 0.78 |
+| `chunk2` (branch-free) | **355/360** | **0.933** | **296/300** | **0.92** |
+
+- Lining the wrong `chunk` traces up against the reference shows the errors were the **decisions** (borrow or not,
+  carry or not), not the arithmetic.
+- `chunk2` removes every branch: the low chunk is always written with 3 digits, subtraction always borrows, and the
+  carry is always that chunk's first digit.
+- (The chunk2 commit message says chunk scored 283/300 on val; the correct figure is 289/300.)
