@@ -39,7 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SESSION = os.environ.get("COLAB_SESSION", "dl2")
-GPU = os.environ.get("COLAB_GPU", "A100")
+GPU = os.environ.get("COLAB_GPU", "A100,G4,L4")
 REMOTE = "/content/proj"
 IDLE_EXIT = 30 * 60
 SUPERVISOR_LOG = ROOT / "runs" / f".supervisor-{SESSION}.log"
@@ -278,7 +278,13 @@ def tar_paths(paths, archive):
 
 
 def cmd_up():
-    colab("new", "-s", SESSION, "--gpu", GPU)
+    """COLAB_GPU may list fallbacks, e.g. A100,G4,L4: the first one Colab can assign is used."""
+    for gpu in GPU.split(","):
+        if colab("new", "-s", SESSION, "--gpu", gpu, check=False, timeout=300) == 0:
+            print(f"[colab.py] session {SESSION} on {gpu}", flush=True)
+            break
+    else:
+        sys.exit(f"no GPU available among {GPU}")
     remote_python(
         "import subprocess, os\n"
         f"os.makedirs({REMOTE!r}, exist_ok=True)\n"

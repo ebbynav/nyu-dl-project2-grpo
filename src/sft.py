@@ -18,6 +18,7 @@ from datasets import Dataset
 from peft import get_peft_model
 from trl import SFTConfig, SFTTrainer
 
+from .data import load_rows
 from .lora import check_budget, lora_config
 from .modeling import load_model, load_tokenizer, read_run_config
 from .prompts import render
@@ -34,6 +35,8 @@ def main():
     ap.add_argument("--epochs", type=float, default=2)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--grad-accum", type=int, default=1)
+    ap.add_argument("--split", default="train_fit",
+                    help="keep traces of these questions only: train_fit (dev held out, ablations) or train (final)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -43,11 +46,14 @@ def main():
     prompt = args.prompt or json.loads((Path(args.data[0]).parent / "stats.json").read_text())["prompt"]
     tok = load_tokenizer()
     eos = "<|im_end|>"
+    allowed = {r["id"] for r in load_rows(args.split)}
+    assert all(i.startswith("train_") for i in allowed), "SFT may only use train questions"
     examples = []
     for path in args.data:
         for line in open(path):
             x = json.loads(line)
-            examples.append({"prompt": render(tok, x["expression"], prompt), "completion": x["completion"] + eos})
+            if x["id"] in allowed:
+                examples.append({"prompt": render(tok, x["expression"], prompt), "completion": x["completion"] + eos})
     ds = Dataset.from_list(examples).shuffle(seed=args.seed)
 
     cuda = torch.cuda.is_available()
