@@ -13,3 +13,4 @@ runs/**/*.safetensors
 runs/**/*.pt
 !final/**
 wandb/
+hpc_upload/

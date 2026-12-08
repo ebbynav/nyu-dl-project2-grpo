@@ -21,6 +21,20 @@ def pick_device(device: str = "auto") -> str:
     return "cpu"
 
 
+def precision(requested: str = "auto") -> str:
+    """Training precision: bf16 on GPUs with native bfloat16 (compute capability 8+: A100, L4, ...), fp16 autocast
+    over float32 weights on older CUDA GPUs (Kaggle's T4), fp32 elsewhere (Mac)."""
+    if requested != "auto":
+        return requested
+    if not torch.cuda.is_available():
+        return "fp32"
+    return "bf16" if torch.cuda.get_device_capability()[0] >= 8 else "fp16"
+
+
+def gpu_memory_gb() -> float:
+    return torch.cuda.get_device_properties(0).total_memory / 2**30 if torch.cuda.is_available() else 0.0
+
+
 def load_tokenizer():
     tok = AutoTokenizer.from_pretrained(BASE_MODEL)
     tok.padding_side = "left"

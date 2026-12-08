@@ -33,6 +33,8 @@ def _sample_vllm(prompts, n, temperature, max_new_tokens, adapter, dtype, seed):
     from vllm.lora.request import LoRARequest
 
     tok = load_tokenizer()
+    if dtype == "bfloat16" and torch.cuda.get_device_capability()[0] < 8:
+        dtype = "float16"  # T4 and older have no native bfloat16
     llm = LLM(model=BASE_MODEL, dtype=dtype, seed=seed, enable_lora=adapter is not None, max_lora_rank=8,
               gpu_memory_utilization=0.85, max_model_len=1024, generation_config="vllm")
     params = SamplingParams(n=n, temperature=temperature, top_p=1.0, top_k=-1, repetition_penalty=1.0,

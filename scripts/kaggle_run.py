@@ -1,0 +1,264 @@
+"""Run jobs on Kaggle GPU notebooks (T4 x2, free quota) from a local terminal with the Kaggle CLI.
+
+    python scripts/kaggle_run.py inputs PATH...          upload files the jobs need (RFT data, adapters) as a
+                                                         private dataset; folders are walked, checkpoint-* skipped
+    python scripts/kaggle_run.py push NAME CMD [CMD...]  run the shell commands on a new private kernel p2-NAME
+         [--no-inputs] [--timeout SEC]
+    python scripts/kaggle_run.py status NAME...          latest run state
+    python scripts/kaggle_run.py logs NAME               the kernel's execution log so far
+    python scripts/kaggle_run.py wait NAME...            poll until the runs end, then fetch them
+    python scripts/kaggle_run.py fetch NAME              download outputs: runs/... back into the repo,
+                                                         job logs into runs/kaggle/NAME/
+
+How it works: `push` packs src/, scripts/pipelines/ and the requirements into the kernel's own source (so a kernel
+always runs the code as it was when pushed), attaches the competition data and the inputs dataset, and enables
+internet (pip, Hugging Face). On Kaggle it pip installs requirements-gpu.txt, then runs the commands from the repo
+root: command i goes to GPU i % n_gpus, and each GPU runs its commands one after another. Each command's output is
+in /kaggle/working/logs/; at the end everything new under runs/ (without checkpoint-*) is packed into runs.tgz.
+
+Example (two LoRA placements in parallel on the two T4s):
+    python scripts/kaggle_run.py inputs runs/p1/rft_decomp/data.jsonl runs/p1/rft_decomp/stats.json
+    python scripts/kaggle_run.py push lora-a \\
+        "SFT='--lora qv_r8' bash scripts/pipelines/variant.sh runs/abl/qv_r8" \\
+        "SFT='--lora mlp_r2' bash scripts/pipelines/variant.sh runs/abl/mlp_r2"
+    python scripts/kaggle_run.py wait lora-a
+"""
+import argparse
+import base64
+import io
+import json
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KAGGLE = str(Path.home() / ".local/bin/kaggle")
+COMPETITION = "nyu-dl-f26-project-2"
+INPUTS = "nyu-dl-p2-inputs"
+ACCELERATOR = "NvidiaTeslaT4"  # T4 x2. P100 (sm_60) cannot run current CUDA 13 torch/vLLM wheels.
+
+
+def kaggle(*args, check=True, capture=False, timeout=1800):
+    r = subprocess.run([KAGGLE, *args], capture_output=capture, text=True, timeout=timeout)
+    if check and r.returncode != 0:
+        sys.exit(f"kaggle {' '.join(args[:3])} failed:\n{(r.stdout or '') + (r.stderr or '')}")
+    return r
+
+
+def username():
+    out = kaggle("config", "view", capture=True).stdout
+    m = re.search(r"username:\s*(\S+)", out)
+    if not m:
+        sys.exit("no Kaggle username in `kaggle config view`")
+    return m.group(1)
+
+
+def slug(name):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", name):
+        sys.exit("NAME: lowercase letters, digits and dashes")
+    return f"p2-{name}"
+
+
+# ---------------------------------------------------------------- inputs dataset
+def cmd_inputs(*paths):
+    """Flat files plus a manifest: Kaggle datasets skip subfolders, and this keeps repo paths exact."""
+    files = []
+    for p in paths:
+        p = (ROOT / p).resolve()
+        found = [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.is_file())
+        files += [f for f in found if "checkpoint-" not in f.as_posix() and "__pycache__" not in f.as_posix()]
+    if not files:
+        sys.exit("no files")
+    user = username()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        manifest = {}
+        for i, f in enumerate(files):
+            name = f"f{i:04d}{f.suffix}"
+            (tmp / name).write_bytes(f.read_bytes())
+            manifest[name] = f.relative_to(ROOT).as_posix()
+        (tmp / "p2-manifest.json").write_text(json.dumps(manifest, indent=1))
+        (tmp / "dataset-metadata.json").write_text(json.dumps(
+            {"title": INPUTS, "id": f"{user}/{INPUTS}", "licenses": [{"name": "CC0-1.0"}]}))
+        exists = kaggle("datasets", "status", f"{user}/{INPUTS}", check=False, capture=True).returncode == 0
+        if exists:
+            kaggle("datasets", "version", "-p", str(tmp), "-m", f"{len(files)} files", "-q")
+        else:
+            kaggle("datasets", "create", "-p", str(tmp), "-q")  # private unless --public
+    for name, path in manifest.items():
+        print(f"  {path}")
+    print(f"{len(files)} files -> {user}/{INPUTS}; waiting until Kaggle has processed them")
+    for _ in range(120):
+        out = kaggle("datasets", "status", f"{user}/{INPUTS}", check=False, capture=True).stdout.strip().lower()
+        if "ready" in out:
+            print("ready")
+            return
+        time.sleep(10)
+    sys.exit(f"dataset not ready after 20 minutes: {out}")
+
+
+# ---------------------------------------------------------------- the kernel
+KERNEL = r'''
+"""Generated by scripts/kaggle_run.py; regenerate rather than edit."""
+import base64, glob, io, json, os, shutil, subprocess, sys, tarfile, threading, time
+NAME, CMDS, CODE = __NAME__, __CMDS__, __CODE__
+W, P = "/kaggle/working", "/tmp/proj"
+os.makedirs(f"{W}/logs", exist_ok=True)
+
+def say(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+def sh(cmd, **kw):
+    say("$", cmd)
+    return subprocess.run(cmd, shell=True, **kw).returncode
+
+os.makedirs(P, exist_ok=True)
+tarfile.open(fileobj=io.BytesIO(base64.b64decode(CODE))).extractall(P, filter="data")
+os.makedirs(f"{P}/data", exist_ok=True)
+for f in glob.glob("/kaggle/input/**/*.csv", recursive=True):
+    if os.path.basename(f) in ("train.csv", "validation.csv", "test.csv", "sample_submission.csv"):
+        shutil.copy(f, f"{P}/data/")
+say("data:", sorted(os.listdir(f"{P}/data")))
+inputs = set()
+for m in glob.glob("/kaggle/input/**/p2-manifest.json", recursive=True):
+    for name, path in json.load(open(m)).items():
+        os.makedirs(os.path.dirname(f"{P}/{path}"), exist_ok=True)
+        shutil.copy(os.path.join(os.path.dirname(m), name), f"{P}/{path}")
+        inputs.add(path)
+say(f"inputs: {len(inputs)} files", sorted(inputs)[:20])
+
+os.chdir(P)
+sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader")
+t0 = time.time()
+if sh("pip install -q -r requirements-gpu.txt > /kaggle/working/logs/pip.log 2>&1") != 0:
+    sh("tail -30 /kaggle/working/logs/pip.log")
+    sys.exit("pip install failed")
+check = ("import torch, vllm, trl, transformers, peft; torch.ones(1).cuda(); "
+         "print('torch', torch.__version__, 'cuda', torch.version.cuda, 'vllm', vllm.__version__, 'trl', trl.__version__, "
+         "'transformers', transformers.__version__, 'peft', peft.__version__, 'gpus', torch.cuda.device_count())")
+if sh(f"python -c \"{check}\"") != 0:
+    sys.exit("the GPU stack does not work on this machine")
+sh("python -c \"from huggingface_hub import snapshot_download as d; d('Qwen/Qwen2.5-0.5B-Instruct')\" > /dev/null")
+say(f"setup took {time.time() - t0:.0f}s")
+
+n_gpus = max(1, int(subprocess.run("nvidia-smi -L | wc -l", shell=True, capture_output=True, text=True).stdout))
+results = {}
+
+def gpu_queue(g):
+    for i in range(g, len(CMDS), n_gpus):
+        start = time.time()
+        say(f"[job {i} gpu {g}] start: {CMDS[i]}")
+        with open(f"{W}/logs/job{i}.log", "w") as log:
+            log.write(f"$ {CMDS[i]}\n"); log.flush()
+            env = {**os.environ, "CUDA_VISIBLE_DEVICES": str(g), "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false"}
+            code = subprocess.run(["bash", "-c", CMDS[i]], stdout=log, stderr=subprocess.STDOUT, env=env).returncode
+        results[i] = code
+        say(f"[job {i} gpu {g}] exit {code} after {(time.time() - start) / 60:.1f} min")
+        sh(f"grep -E '^(===|accuracy|  easy|  \\[)' {W}/logs/job{i}.log | tail -40")
+
+try:
+    threads = [threading.Thread(target=gpu_queue, args=(g,)) for g in range(min(n_gpus, len(CMDS)))]
+    for t in threads: t.start()
+    for t in threads: t.join()
+finally:
+    def keep(t):
+        return None if "/checkpoint-" in t.name or t.name in inputs else t
+    with tarfile.open(f"{W}/runs.tgz", "w:gz") as tar:
+        tar.add("runs", "runs", filter=keep)
+    json.dump({"cmds": CMDS, "exit_codes": results}, open(f"{W}/jobs.json", "w"), indent=1)
+    say("packed", os.path.getsize(f"{W}/runs.tgz"), "bytes;", results)
+if any(results.get(i, 1) != 0 for i in range(len(CMDS))):
+    sys.exit("some jobs failed")
+'''
+
+
+def code_archive():
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for p in ["src", "scripts/pipelines", "requirements.txt", "requirements-gpu.txt"]:
+            tar.add(ROOT / p, p, filter=lambda t: None if "__pycache__" in t.name else t)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def cmd_push(name, *rest):
+    ap = argparse.ArgumentParser(prog="push")
+    ap.add_argument("cmds", nargs="+")
+    ap.add_argument("--no-inputs", action="store_true")
+    ap.add_argument("--timeout", type=int, default=None, help="seconds (Kaggle's own cap is 12 h)")
+    args = ap.parse_args(rest)
+    user, s = username(), slug(name)
+    source = (KERNEL.replace("__NAME__", repr(name)).replace("__CMDS__", repr(args.cmds))
+              .replace("__CODE__", repr(code_archive())))
+    meta = {"id": f"{user}/{s}", "title": s, "code_file": "run.py", "language": "python", "kernel_type": "script",
+            "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
+            "competition_sources": [COMPETITION], "kernel_sources": [], "model_sources": [],
+            "dataset_sources": [] if args.no_inputs else [f"{user}/{INPUTS}"]}
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "run.py").write_text(source)
+        (Path(tmp) / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
+        extra = ["-t", str(args.timeout)] if args.timeout else []
+        r = kaggle("kernels", "push", "-p", tmp, "--accelerator", ACCELERATOR, *extra, capture=True)
+    print(r.stdout.strip())
+    for i, c in enumerate(args.cmds):
+        print(f"  job {i}: {c}")
+
+
+def state(name):
+    out = kaggle("kernels", "status", f"{username()}/{slug(name)}", check=False, capture=True)
+    text = (out.stdout + out.stderr).strip()
+    m = re.search(r"(queued|running|complete|error|cancel\w*)", text.lower())
+    return (m.group(1) if m else "unknown"), text
+
+
+def cmd_status(*names):
+    for n in names:
+        print(f"{n}: {state(n)[1]}")
+
+
+def cmd_logs(name):
+    kaggle("kernels", "logs", f"{username()}/{slug(name)}", check=False)
+
+
+def cmd_fetch(name):
+    dest = ROOT / "runs" / "kaggle" / name
+    with tempfile.TemporaryDirectory() as tmp:
+        kaggle("kernels", "output", f"{username()}/{slug(name)}", "-p", tmp, "-o", check=False)
+        tmp = Path(tmp)
+        if (tmp / "runs.tgz").exists():
+            with tarfile.open(tmp / "runs.tgz") as tar:
+                members = [m for m in tar.getmembers() if m.name.startswith("runs/")]
+                tar.extractall(ROOT, members=members, filter="data")
+            print(f"extracted {len(members)} entries into runs/")
+        dest.mkdir(parents=True, exist_ok=True)
+        for f in tmp.rglob("*"):
+            if f.is_file() and f.name != "runs.tgz":
+                target = dest / f.relative_to(tmp)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(f.read_bytes())
+    print(f"logs in {dest.relative_to(ROOT)}")
+
+
+def cmd_wait(*names, interval=120):
+    pending = list(names)
+    while pending:
+        for n in list(pending):
+            st, text = state(n)
+            if st in ("complete", "error") or st.startswith("cancel"):
+                print(f"{n}: {st}", flush=True)
+                cmd_fetch(n)
+                pending.remove(n)
+        if pending:
+            time.sleep(interval)
+
+
+COMMANDS = {"inputs": cmd_inputs, "push": cmd_push, "status": cmd_status, "logs": cmd_logs, "wait": cmd_wait,
+            "fetch": cmd_fetch}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        sys.exit(__doc__)
+    COMMANDS[sys.argv[1]](*sys.argv[2:])

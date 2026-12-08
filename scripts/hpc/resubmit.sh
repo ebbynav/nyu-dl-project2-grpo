@@ -1,0 +1,12 @@
+#!/bin/bash
+# Submit every job in scripts/hpc/jobs.txt that has no exit code yet and is not queued. Cloud nodes sometimes fail to
+# boot and Slurm cancels the job; run this again to retry those. A job that ran and failed has an exit code: delete
+# runs/hpc/NAME.exit_code to rerun it.
+cd "$(dirname "$0")/../.."
+queued=$(squeue --me -h -o %j)
+while IFS='|' read -r name cmd; do
+    if [ -z "$name" ] || [ "${name:0:1}" = "#" ]; then continue; fi
+    [ -f "runs/hpc/$name.exit_code" ] && continue
+    grep -qx "$name" <<<"$queued" && continue
+    echo "submit $name: $(sbatch --parsable --job-name="$name" scripts/hpc/job.sbatch "$cmd")"
+done < scripts/hpc/jobs.txt

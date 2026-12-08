@@ -23,7 +23,7 @@ from trl import GRPOConfig, GRPOTrainer
 
 from .data import load_rows
 from .lora import check_budget, lora_config
-from .modeling import load_model, load_tokenizer, read_run_config
+from .modeling import gpu_memory_gb, load_model, load_tokenizer, precision, read_run_config
 from .prompts import render
 from .rewards import get_reward_funcs
 from .trainlog import JsonlLogger, gpu_name
@@ -49,7 +49,8 @@ def main():
     ap.add_argument("--partial-weight", type=float, default=0.3)
     ap.add_argument("--num-generations", type=int, default=8)
     ap.add_argument("--prompts-per-step", type=int, default=32)
-    ap.add_argument("--micro-batch", type=int, default=64, help="completions per forward/backward")
+    ap.add_argument("--micro-batch", type=int, default=0,
+                    help="completions per forward/backward; 0 = 64 on GPUs with 40 GB or more, else 16 (same math)")
     ap.add_argument("--max-completion-length", type=int, default=128)
     ap.add_argument("--temperature", type=float, default=1.0)
     ap.add_argument("--beta", type=float, default=0.0)
@@ -62,6 +63,7 @@ def main():
     ap.add_argument("--save-steps", type=int, default=25)
     ap.add_argument("--use-vllm", action="store_true")
     ap.add_argument("--vllm-mem", type=float, default=0.3)
+    ap.add_argument("--precision", default="auto", choices=["auto", "bf16", "fp16", "fp32"])
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -78,14 +80,13 @@ def main():
     ds = Dataset.from_list([{"prompt": render(tok, r["expression"], prompt), "answer": r["answer"],
                              "template": r["template"]} for r in rows]).shuffle(seed=args.seed)
 
-    cuda = torch.cuda.is_available()
-    bf16 = cuda and torch.cuda.is_bf16_supported()
-    model = load_model(args.init_adapter, dtype="bfloat16" if bf16 else "float32", trainable=True, tok=tok)
+    prec = precision(args.precision)
+    model = load_model(args.init_adapter, dtype="bfloat16" if prec == "bf16" else "float32", trainable=True, tok=tok)
     peft_config = None if args.init_adapter else lora_config(args.lora)
     lora_name = init_cfg.get("lora", args.lora) if args.init_adapter else args.lora
 
     completions_per_step = args.prompts_per_step * args.num_generations
-    micro = min(args.micro_batch, completions_per_step)
+    micro = min(args.micro_batch or (64 if gpu_memory_gb() >= 39 else 16), completions_per_step)
     assert completions_per_step % micro == 0 and micro % args.num_generations == 0
     reward_funcs, reward_weights = get_reward_funcs(args.reward, args.partial_weight)
     scale = {"group": "group", "batch": "batch", "none": "none"}[args.scale_rewards]
@@ -97,7 +98,7 @@ def main():
         temperature=args.temperature, top_p=1.0, top_k=0, repetition_penalty=1.0,
         beta=args.beta, loss_type=args.loss_type, scale_rewards=scale, reward_weights=reward_weights,
         use_vllm=args.use_vllm, vllm_mode="colocate", vllm_gpu_memory_utilization=args.vllm_mem,
-        bf16=bf16, logging_steps=1, save_strategy="steps", save_steps=args.save_steps, save_only_model=True,
+        bf16=prec == "bf16", fp16=prec == "fp16", logging_steps=1, save_strategy="steps", save_steps=args.save_steps, save_only_model=True,
         report_to="none", seed=args.seed, remove_unused_columns=False,
     )
     trainer = GRPOTrainer(model=model, reward_funcs=reward_funcs, args=cfg, train_dataset=ds,
@@ -106,7 +107,7 @@ def main():
     run_config = {
         "stage": "grpo", "prompt": prompt, "lora": lora_name, "trainable_params": n_trainable,
         "init_adapter": args.init_adapter, "n_train_rows": len(ds), "args": vars(args), "gpu": gpu_name(),
-        "host": platform.node(), "train_seconds": None,
+        "host": platform.node(), "precision": prec, "micro_batch": micro, "train_seconds": None,
     }
     (out / "run_config.json").write_text(json.dumps(run_config, indent=1))  # checkpoints are evaluable mid-run
     print(f"trainable parameters: {n_trainable:,} ({lora_name}); rows: {len(ds)}; prompt: {prompt}; gpu: {gpu_name()}")

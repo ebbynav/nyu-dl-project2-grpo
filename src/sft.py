@@ -20,7 +20,7 @@ from trl import SFTConfig, SFTTrainer
 
 from .data import load_rows
 from .lora import check_budget, lora_config
-from .modeling import load_model, load_tokenizer, read_run_config
+from .modeling import load_model, load_tokenizer, precision, read_run_config
 from .prompts import render
 from .trainlog import JsonlLogger, gpu_name
 
@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--grad-accum", type=int, default=1)
     ap.add_argument("--split", default="train_fit",
                     help="keep traces of these questions only: train_fit (dev held out, ablations) or train (final)")
+    ap.add_argument("--precision", default="auto", choices=["auto", "bf16", "fp16", "fp32"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -56,9 +57,8 @@ def main():
                 examples.append({"prompt": render(tok, x["expression"], prompt), "completion": x["completion"] + eos})
     ds = Dataset.from_list(examples).shuffle(seed=args.seed)
 
-    cuda = torch.cuda.is_available()
-    bf16 = cuda and torch.cuda.is_bf16_supported()
-    model = load_model(args.init_adapter, dtype="bfloat16" if bf16 else "float32", trainable=True, tok=tok)
+    prec = precision(args.precision)
+    model = load_model(args.init_adapter, dtype="bfloat16" if prec == "bf16" else "float32", trainable=True, tok=tok)
     if not args.init_adapter:
         model = get_peft_model(model, lora_config(args.lora))
     lora_name = read_run_config(args.init_adapter).get("lora", args.lora) if args.init_adapter else args.lora
@@ -69,7 +69,7 @@ def main():
         output_dir=str(out), learning_rate=args.lr, num_train_epochs=args.epochs,
         per_device_train_batch_size=args.batch_size, gradient_accumulation_steps=args.grad_accum,
         lr_scheduler_type="cosine", warmup_steps=0.05, logging_steps=5, save_strategy="no",
-        completion_only_loss=True, max_length=1024, bf16=bf16, report_to="none", seed=args.seed,
+        completion_only_loss=True, max_length=1024, bf16=prec == "bf16", fp16=prec == "fp16", report_to="none", seed=args.seed,
     )
     trainer = SFTTrainer(model=model, args=cfg, train_dataset=ds, processing_class=tok)
     trainer.add_callback(JsonlLogger(out / "log.jsonl"))
@@ -80,7 +80,7 @@ def main():
     run_config = {
         "stage": "sft", "prompt": prompt, "lora": lora_name, "trainable_params": n_trainable,
         "init_adapter": args.init_adapter, "data": args.data, "n_examples": len(ds), "args": vars(args),
-        "gpu": gpu_name(), "host": platform.node(), "train_seconds": round(seconds, 1),
+        "gpu": gpu_name(), "host": platform.node(), "precision": prec, "train_seconds": round(seconds, 1),
     }
     (out / "adapter" / "run_config.json").write_text(json.dumps(run_config, indent=1))
     (out / "run_config.json").write_text(json.dumps(run_config, indent=1))
