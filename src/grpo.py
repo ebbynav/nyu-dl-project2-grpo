@@ -41,6 +41,23 @@ def oversampled(rows: list[dict], spec: str | None) -> list[dict]:
     return [r for r in rows for _ in range(factors.get(key(r["template"]), 1))]
 
 
+def focused(rows: list[dict], samples: str | None, factor: int, threshold: float = 1.0) -> list[dict]:
+    """Repeat questions the model still misses: those whose pass rate in SAMPLES (src.rft samples.jsonl of the
+    current model on train) is below `threshold` appear `factor` times (training-data reweighting)."""
+    if not samples:
+        return rows
+    hits, n = {}, {}
+    for line in open(samples):
+        s = json.loads(line)
+        hits[s["id"]] = hits.get(s["id"], 0) + s["correct"]
+        n[s["id"]] = n.get(s["id"], 0) + 1
+    weak = {i for i in n if hits[i] / n[i] < threshold}
+    out = [r for r in rows for _ in range(factor if r["id"] in weak else 1)]
+    print(f"focus: {sum(r['id'] in weak for r in rows)} of {len(rows)} questions below pass rate {threshold}, x{factor}"
+          f" -> {len(out)} rows")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
@@ -49,6 +66,8 @@ def main():
     ap.add_argument("--init-adapter", default=None)
     ap.add_argument("--split", default="train_fit", help="train_fit (dev held out) or train (final runs)")
     ap.add_argument("--oversample", default=None)
+    ap.add_argument("--focus", default=None, help="src.rft samples.jsonl; repeat questions with pass rate < 1")
+    ap.add_argument("--focus-factor", type=int, default=4)
     ap.add_argument("--reward", default="partial", choices=["starter", "partial"])
     ap.add_argument("--partial-weight", type=float, default=0.3)
     ap.add_argument("--num-generations", type=int, default=8)
@@ -81,7 +100,7 @@ def main():
         print(f"WARNING: init adapter used prompt '{init_cfg['prompt']}', GRPO uses '{prompt}'")
 
     tok = load_tokenizer()
-    rows = oversampled(load_rows(args.split), args.oversample)
+    rows = focused(oversampled(load_rows(args.split), args.oversample), args.focus, args.focus_factor)
     ds = Dataset.from_list([{"prompt": render(tok, r["expression"], prompt), "answer": r["answer"],
                              "template": r["template"]} for r in rows]).shuffle(seed=args.seed)
 
