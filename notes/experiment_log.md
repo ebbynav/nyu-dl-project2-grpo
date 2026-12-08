@@ -133,3 +133,56 @@ Settings: basic prompt, q,v r8 (540,672 params), reward 1/0.1/0, G=4, 64 complet
 - It answers in one line with no working (`66 * 78 - 26 = 5028`), mean 21.6 tokens. It fails wherever a single step
   is beyond the model: the 2-digit × 2-digit product, and precedence in `NN + N * N`.
 - That gap is the case for the decomposition prompt plus RFT. SFT alone reaches 0.983.
+
+## Dec 8: first submission, and narrowing down the gap
+
+**Submission:** GRPO `checkpoint-125` scored **public 0.96111 (173/180)**. Our val + dev estimate was 596/600 (99.3%),
+which predicts about 1–3 public misses, not 7.
+
+**Checks that found nothing wrong**, all without computing any test answers:
+- Our data files are identical to Kaggle's (sizes, Dec 3 timestamps).
+- Every CSV row has the right id, expression and parsed prediction.
+- Test inputs match val and train: same six templates at 100 each, same operand ranges, no negative differences.
+- The model's test outputs look normal: strict format on every row, no truncation, mean 29 tokens.
+- Step 125 and step 138 disagree on 2.3% of test, against 1.7–2.3% of val and dev, so test isn't harder for the model.
+- One difference: on `NN * NN - NN` the model multiplies in one step on 14% of test against 4% of val + dev. These are
+  round-number operands, which test has more of, and the model gets them right on val + dev (4/4).
+
+**Noise:** identical SFT on L4 and A100 scored 592 and 588 of 600. Every GRPO variant so far lands at 591–596.
+A gap of a few questions on val + dev is noise.
+
+**Rules (rule 3):** "additional generated labeled arithmetic problems are prohibited". So no Project 1-style
+augmentation (operand swaps, new numbers, sub-problems). Allowed: prompt design, filtering, reweighting, curriculum,
+reward design, and model-generated traces for the 1,800 train questions.
+
+**Step-level error analysis** (`scripts/error_taxonomy.py`), 28,800 train samples at T=0.8 from `checkpoint-125`
+(`runs/ei/rft2/samples.jsonl`):
+- Every template except `NN * NN - NN` is at 0.06% error or less. `NN * NN - NN` is at 4.5%.
+- First wrong steps on the hard template:
+
+  | Step | Occurrences | Error rate |
+  |---|---|---|
+  | Final `NNNN - NN` with 3 borrows (`3040 - 53`) | 228 | **20%** |
+  | Final `NNNN - NN` with 2 borrows | 1,806 | 2.9% |
+  | Partial sum `NNNN + NNN` with 2 carries | 103 | **17.5%** |
+  | `NNN - NN` with borrows (product below 1000) | | 3–4% |
+  | Round-number split (`76 * 90 = 76 * (100 - 5)`) | | 1.8% |
+  | One-step `NN * NN` | | 2.7% |
+
+- `NN * N` steps are almost perfect: 5 errors in 8,243.
+
+**Expert iteration round 2:** SFT on round-2 traces gave val 295, dev 288 (583); round 1 + round 2 gave 295 + 295
+(590). Round 1 alone was 592. No gain. GRPO from `sft_r12` is running.
+
+**Format probe** (greedy, 10–12 hard train questions):
+
+| Model + prompt | Correct |
+|---|---|
+| Base model, `decomp` | 6/10 |
+| Base model, `decomp3` | 7/10 |
+| Base model, `decomp4` | 2/10 (it drops the ones part) |
+
+- The base model never does the two-part add or subtract from the examples.
+- The step-125 model with `decomp3` keeps its style, picks up the round-number `x 10` trick, and tries the two-part
+  subtraction once.
+- So the new style has to be grown: sample many completions and keep the correct ones written in that style.
