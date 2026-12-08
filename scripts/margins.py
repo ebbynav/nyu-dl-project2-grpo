@@ -36,6 +36,10 @@ from src.modeling import load_model, load_tokenizer, read_run_config  # noqa: E4
 from src.prompts import render  # noqa: E402
 
 THRESHOLDS = (0.5, 0.9, 0.99)
+# Sampling temperatures for the GRPO signal estimate: P_T = probability of sampling the whole reference trace at T.
+# A GRPO group of G samples learns only when its rewards differ, with probability 1 - P^G - (1 - P)^G.
+TEMPS = (1.0, 1.5, 2.0, 3.0)
+GROUP = 8
 
 
 def step_kind(line_prefix: str) -> str:
@@ -77,7 +81,10 @@ def analyse(model, tok, rows, prompt, style, batch_size=8):
         mask = torch.tensor([[0] * (width - len(s)) + [1] * len(s) for s in seqs], device=device)
         position_ids = (mask.cumsum(-1) - 1).clamp(min=0)
         logits = model(input_ids=ids, attention_mask=mask, position_ids=position_ids, logits_to_keep=k + 1).logits
-        logp = torch.log_softmax(logits[:, :-1].float(), dim=-1)  # kept index i predicts position width - k + i
+        logits = logits[:, :-1].float()  # kept index i predicts position width - k + i
+        ids_k = ids[:, width - k:]
+        trace_lp = {t: (torch.log_softmax(logits / t, dim=-1).gather(2, ids_k[..., None])[..., 0]) for t in TEMPS}
+        logp = torch.log_softmax(logits, dim=-1)
         for b, (r, (np_, nc, completion)) in enumerate(zip(batch, spans)):
             target = ids[b, width - nc:]
             rows_lp = logp[b, k - nc:]
@@ -92,8 +99,9 @@ def analyse(model, tok, rows, prompt, style, batch_size=8):
                 line = prefix.split("\n")[-1]
                 toks.append({"p": pj, "flip": bool(fj), "kind": step_kind(line + tok.decode([text_ids[j]])),
                              "at": (line + "[" + tok.decode([text_ids[j]]) + "]")[-60:]})
+            p_trace = {t: math.exp(float(trace_lp[t][b, k - nc:].sum())) for t in TEMPS}
             per_q.append({"id": r["id"], "template": r["template"], "expression": r["expression"],
-                          "nll": -float(lp.sum()), "min_p": min(p), "tokens": toks})
+                          "nll": -float(lp.sum()), "min_p": min(p), "p_trace": p_trace, "tokens": toks})
     return per_q
 
 
@@ -109,6 +117,9 @@ def summarize(per_q):
         t["q_flip"] += any(x["flip"] for x in q["tokens"])
         for th in THRESHOLDS:
             t[f"q_p<{th}"] += q["min_p"] < th
+        for temp, pt in q["p_trace"].items():
+            t[f"T{temp}_expected_correct"] += pt
+            t[f"T{temp}_informative_groups"] += 1 - pt ** GROUP - (1 - pt) ** GROUP
         for x in q["tokens"]:
             t["tokens"] += 1
             t["flips"] += x["flip"]
@@ -124,13 +135,15 @@ def summarize(per_q):
     worst.sort()
     return {"total": dict(total), "by_template": {k: dict(v) for k, v in sorted(by_t.items())},
             "by_step": {k: dict(v) for k, v in sorted(kinds.items())},
-            "worst": [{"p": round(p, 4), "expression": e, "at": a} for p, e, a in worst[:40]]}
+            "worst": [{"p": round(p, 4), "expression": e, "at": a} for p, e, a in worst[:40]],
+            "questions": [{"id": q["id"], "min_p": round(q["min_p"], 5),
+                           "p_trace": {str(t): round(v, 5) for t, v in q["p_trace"].items()}} for q in per_q]}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--adapter", action="append", required=True)
-    ap.add_argument("--split", action="append", required=True, help="labelled splits only (foldK, dev, validation)")
+    ap.add_argument("--split", action="append", required=True, help="labelled splits only (foldK, dev, validation, train_nofoldK, train)")
     ap.add_argument("--style", default=None, choices=sorted(STYLES), help="default: the adapter's prompt")
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--dtype", default="float32")
@@ -154,6 +167,9 @@ def main():
             print(f"   questions with a flip {t['q_flip']}  with p<0.5 {t['q_p<0.5']}  p<0.9 {t['q_p<0.9']}  "
                   f"p<0.99 {t['q_p<0.99']}  |  tokens: flips {t['flips']}  p<0.9 {t['p<0.9']}  p<0.99 {t['p<0.99']}  "
                   f"NLL {t['nll']:.2f}")
+            print("   sampling (G=%d): " % GROUP + "  ".join(
+                f"T={temp}: correct {t[f'T{temp}_expected_correct']:.1f}, informative groups {t[f'T{temp}_informative_groups']:.1f}"
+                for temp in TEMPS))
             for k, v in s["by_step"].items():
                 if v.get("p<0.99"):
                     print(f"   {k:18s} tokens {v['tokens']:6d}  flips {v['flips']:3d}  p<0.9 {v['p<0.9']:3d}  "
