@@ -318,3 +318,15 @@ correct, grad norm ~0.2; Colab A100, 25 min):
 
 Checkpoints 25-135 all score 359 on fold 0 and 297-299 on val. T = 2.0 GRPO does not help and adds a few fragile
 additions on val (`270 + 27 = 397`, `82 + 28 = 100`).
+
+GRPO at T = 1.5 from the same fold-0 model (135 steps, otherwise as above; Colab A100, 25 min):
+
+| Model | fold0 | val | Near-misses fold0 (flip / p<0.9 / p<0.99, NLL) | Near-misses val |
+|---|---|---|---|---|
+| SFT (start) | 359/360 | 299/300 | 1 / 2 / 5, 5.24 | 1 / 2 / 12, 1.71 |
+| + GRPO T = 1.5 | 359/360 | 299/300 | 1 / 3 / 6, 4.81 | 1 / 2 / 11, 1.96 |
+
+Every checkpoint (25-135) scores 359 / 299. Training signal: the share of correct samples at T = 1.5 rose from 0.96
+(step 1) to ~0.99; 92% of groups had zero reward variance on average, mean grad norm 0.04. So GRPO at T = 1.5
+sharpens the policy on train (sampling at T = 1.5 fails a quarter as often) and leaves the held-out behaviour
+unchanged: it is the GRPO stage of the final recipe (`finals_g15.sh`: seed 0 from `c3e12_s0`, and seed 1 end to end).
