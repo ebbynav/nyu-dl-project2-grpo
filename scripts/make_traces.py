@@ -129,10 +129,84 @@ def chunk(expression: str, expand: bool = False, uniform: bool = False) -> tuple
     return "\n".join(lines + [f"FINAL: {r}"]), r
 
 
+def nospace(completion: str) -> str:
+    """Drop the spaces inside the steps (a space before a digit is a token of its own in Qwen's tokenizer: the
+    worst NN * NN - NN trace goes from 121 to 96 tokens); the FINAL line keeps its `FINAL: ` form."""
+    *steps, final = completion.split("\n")
+    return "\n".join([s.replace(" ", "") for s in steps] + [final])
+
+
+def col_fact(a: int, b: int, k: int | None = None) -> str:
+    """The units column of a + b (+ k), always as two digits: `6+4+0=10`. Its first digit is the carry."""
+    terms = [a % 10, b % 10] + ([k] if k is not None else [])
+    return "+".join(map(str, terms)) + f"={sum(terms):02d}"
+
+
+def chunk4(expression: str, commute: bool = False) -> tuple[str, int]:
+    """chunk3 without spaces, and every sum whose first digit depends on a carry gets the one-digit column that
+    decides that carry first (Dec 9 near-miss analysis: the held-out slips were the first digit of `630 + 72 = 702`,
+    `56 + 4 + 0 = 60`, `31 + 89 = 120`, i.e. a carry the model had to foresee before writing it):
+        78*9=630+72,3+7=10,702          (tens column of 630 + 72, then the product)
+        7020+546:20+46=066,70+5+0,0+5+0=05,75   (units column of the high chunk sum)
+        31+89,1+9=10,120                (units column of a two-digit sum)
+    commute=True (training-data variety only, --aug commute): a * b is split by the digits of a instead of b.
+    """
+    def mul1c(x: int, d: int) -> str:
+        t, o = divmod(x, 10)
+        if t == 0 or o == 0 or d <= 1:
+            return f"{x}*{d}={x * d}"
+        p, q = t * d, o * d  # x * d = 10p + q; the tens column is (units of p) + (tens of q)
+        return f"{x}*{d}={p * 10}+{q},{p % 10}+{q // 10}={p % 10 + q // 10:02d},{x * d}"
+
+    def add_big(x: int, y: int) -> str:
+        xh, xl = divmod(x, 100)
+        yh, yl = divmod(y, 100)
+        low = xl + yl
+        k = low // 100
+        high = xh + yh + k
+        assert high * 100 + low % 100 == x + y
+        return f"{x}+{y}:{xl:02d}+{yl:02d}={low:03d},{xh}+{yh}+{k},{col_fact(xh, yh, k)},{high}"
+
+    e = expression.replace(" ", "")
+    if m := re.fullmatch(r"(\d+)\*(\d+)-(\d+)", e):  # NN * NN - NN
+        a, b, c = map(int, m.groups())
+        if commute:
+            a, b = b, a
+        b1, b0 = divmod(b, 10)
+        lines = [mul1c(a, b1)]
+        s = a * b
+        if b0:
+            lines += [mul1c(a, b0), add_big(a * b1 * 10, a * b0)]
+        line, r = sub_chunks_u(s, c)
+        lines.append(line.replace(" ", ""))
+    elif m := re.fullmatch(r"\((\d+)-(\d+)\)\*(\d+)", e):  # (NN - NN) * N
+        a, b, d = map(int, m.groups())
+        lines, r = [f"{a}-{b}={a - b}", mul1c(a - b, d)], (a - b) * d
+    elif m := re.fullmatch(r"(\d+)\+(\d+)\*(\d+)", e):  # NN + N * N
+        a, d1, d2 = map(int, m.groups())
+        p = d1 * d2
+        lines, r = [f"{a}+{d1}*{d2}={a}+{p},{col_fact(a, p)},{a + p}"], a + p
+    elif m := re.fullmatch(r"(\d+)\*(\d+)", e):  # NN * N
+        a, d = map(int, m.groups())
+        lines, r = [mul1c(a, d)], a * d
+    elif m := re.fullmatch(r"(\d+)\+(\d+)", e):  # NN + NN
+        a, b = map(int, m.groups())
+        lines, r = [f"{a}+{b},{col_fact(a, b)},{a + b}"], a + b
+    elif m := re.fullmatch(r"(\d+)-(\d+)", e):  # NN - NN (no near-misses measured: unchanged)
+        a, b = map(int, m.groups())
+        lines, r = [f"{a}-{b}={a - b}"], a - b
+    else:
+        raise ValueError(f"no procedure for {expression!r}")
+    return "\n".join(lines + [f"FINAL: {r}"]), r
+
+
 STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True),
           # chunk2 with one-digit products written out (`56 * 7 = 350 + 42 = 392`): after chunk2, most remaining
           # fold-0 errors were one-step products. Worst case over every NN * NN - NN question: 122 tokens.
-          "chunk3": lambda e: chunk(e, expand=True, uniform=True)}
+          "chunk3": lambda e: chunk(e, expand=True, uniform=True),
+          # chunk3 without spaces (control for chunk4: same steps, 25 fewer tokens in the worst case)
+          "chunk3ns": lambda e: (lambda c, r: (nospace(c), r))(*chunk(e, expand=True, uniform=True)),
+          "chunk4": chunk4}
 
 
 def check_prompt(style: str):
@@ -150,6 +224,9 @@ def main():
     ap.add_argument("--style", default="chunk", choices=sorted(STYLES))
     ap.add_argument("--split", default="train", help="train questions only (train, train_fit, train_nofoldK, ...)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--aug", choices=["commute"], default=None,
+                    help="commute: also write each NN * NN - NN train question's trace with the factors' roles swapped "
+                         "(same question and label; chunk4 only)")
     args = ap.parse_args()
     if args.style in PROMPTS:
         check_prompt(args.style)
@@ -164,14 +241,20 @@ def main():
     lengths = collections.defaultdict(list)
     with open(out / "data.jsonl", "w") as f:
         for r in rows:
-            completion, ans = STYLES[args.style](r["expression"])
-            assert ans == int(r["answer"]), f"{r['id']}: procedure gives {ans}, label {r['answer']}"
-            n = len(tok(completion + "<|im_end|>", add_special_tokens=False)["input_ids"])
-            assert n <= MAX_TOKENS, f"{r['id']}: {n} tokens"
-            lengths[r["template"]].append(n)
-            f.write(json.dumps({"id": r["id"], "expression": r["expression"], "template": r["template"],
-                                "difficulty": r["difficulty"], "completion": completion, "n_tokens": n}) + "\n")
-    stats = {"prompt": prompt, "style": args.style, "split": args.split, "rows": len(rows),
+            completions = [STYLES[args.style](r["expression"])]
+            if args.aug == "commute" and r["template"] == "NN * NN - NN":
+                assert args.style == "chunk4", "--aug commute is written for chunk4"
+                extra = chunk4(r["expression"], commute=True)
+                if extra[0] != completions[0][0]:
+                    completions.append(extra)
+            for completion, ans in completions:
+                assert ans == int(r["answer"]), f"{r['id']}: procedure gives {ans}, label {r['answer']}"
+                n = len(tok(completion + "<|im_end|>", add_special_tokens=False)["input_ids"])
+                assert n <= MAX_TOKENS, f"{r['id']}: {n} tokens"
+                lengths[r["template"]].append(n)
+                f.write(json.dumps({"id": r["id"], "expression": r["expression"], "template": r["template"],
+                                    "difficulty": r["difficulty"], "completion": completion, "n_tokens": n}) + "\n")
+    stats = {"prompt": prompt, "style": args.style, "aug": args.aug, "split": args.split, "rows": len(rows),
              "tokens": {t: {"mean": round(sum(v) / len(v), 1), "max": max(v)} for t, v in sorted(lengths.items())}}
     (out / "stats.json").write_text(json.dumps(stats, indent=1))
     print(json.dumps(stats, indent=1))

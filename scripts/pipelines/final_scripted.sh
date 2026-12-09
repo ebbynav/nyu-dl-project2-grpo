@@ -25,7 +25,7 @@ if [ -n "${SFT_FROM:-}" ]; then
   mkdir -p "$R/sft" && cp -r "$SFT_FROM" "$R/sft/adapter" || exit 1
 else
   stage "scripted traces ($STYLE)"
-  python -u scripts/make_traces.py --style "$STYLE" --split train --out "$R/traces" || exit 1
+  python -u scripts/make_traces.py --style "$STYLE" ${TRACE_ARGS:-} --split train --out "$R/traces" || exit 1
   stage "sft on all train ($EPOCHS epochs, lora $LORA, lr $LR, seed $SEED)"
   python -u -m src.sft --data "$R/traces/data.jsonl" --lora "$LORA" --split train --epochs "$EPOCHS" --lr "$LR" \
     --seed "$SEED" --out "$R/sft" || exit 1

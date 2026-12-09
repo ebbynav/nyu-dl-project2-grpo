@@ -4,7 +4,7 @@
 #   2. SFT a new adapter on SPLIT -> greedy eval on each EVAL split
 #   (after each model: near-miss analysis, scripts/margins.py, on the same labelled EVAL splits)
 #   3. if GRPO=1: GRPO from it on SPLIT (cosine LR decay, checkpoint every 10 steps) -> eval, checkpoint sweep
-# usage: [STYLE=chunk3] [EPOCHS=12] [LORA=all_r1] [LR=2e-4] [SEED=0] [GRPO=0] bash scripts/pipelines/scripted.sh OUT [SPLIT] [EVAL...]
+# usage: [STYLE=chunk3] [TRACE_ARGS="--aug commute"] [EPOCHS=12] [LORA=all_r1] [LR=2e-4] [SEED=0] [GRPO=0] bash scripts/pipelines/scripted.sh OUT [SPLIT] [EVAL...]
 #   e.g. bash scripts/pipelines/scripted.sh runs/scr/f0 train_nofold0 fold0 validation
 #        GRPO=1 bash scripts/pipelines/scripted.sh runs/scr/fit train_fit validation dev
 set -uo pipefail
@@ -21,7 +21,7 @@ evaluate() {
 }
 mkdir -p "$R"
 stage "scripted traces ($STYLE)"
-python -u scripts/make_traces.py --style "$STYLE" --split train --out "$R/traces" || exit 1
+python -u scripts/make_traces.py --style "$STYLE" ${TRACE_ARGS:-} --split train --out "$R/traces" || exit 1
 stage "sft on $SPLIT ($EPOCHS epochs, lora $LORA, lr $LR, seed $SEED)"
 python -u -m src.sft --data "$R/traces/data.jsonl" --lora "$LORA" --split "$SPLIT" --epochs "$EPOCHS" --lr "$LR" --seed "$SEED" \
   --out "$R/sft" || exit 1

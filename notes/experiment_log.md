@@ -330,3 +330,33 @@ Every checkpoint (25-135) scores 359 / 299. Training signal: the share of correc
 (step 1) to ~0.99; 92% of groups had zero reward variance on average, mean grad norm 0.04. So GRPO at T = 1.5
 sharpens the policy on train (sampling at T = 1.5 fails a quarter as often) and leaves the held-out behaviour
 unchanged: it is the GRPO stage of the final recipe (`finals_g15.sh`: seed 0 from `c3e12_s0`, and seed 1 end to end).
+
+## Dec 9 evening: final-recipe candidates on all train, and the next lever
+
+`finals_g15.sh` (Colab A100; SFT 12 epochs ~9 min, GRPO T = 1.5 ~26 min). Test CSVs are made but not submitted; all four
+pass the format checks (600 rows, ids in sample order, integers, no -999999).
+
+| Candidate | val | val miss | Near-misses val (flip / p<0.9 / p<0.99, NLL) |
+|---|---|---|---|
+| `c3e12_s0` SFT (`runs/c3e12_s0_out`) | 299/300 | `70 * 87 - 34` (5056) | 1 / 3 / 9, 2.15 |
+| `c3e12_s0` + GRPO T = 1.5 (`runs/c3e12_s0_g15_out/grpo`) | 299/300 | `70 * 87 - 34` | 1 / 4 / 5, 3.50 |
+| `c3e12_s1` SFT (`runs/c3e12_s1_g15_out/sft`) | 299/300 | `78 * 97 - 68` (6498) | 1 / 4 / 10, 3.60 |
+| `c3e12_s1` + GRPO T = 1.5 (`runs/c3e12_s1_g15_out/grpo`) | 299/300 | `78 * 97 - 68` | 1 / 3 / 7, 2.01 |
+
+Test predictions of the candidates compared with each other (model outputs only, no labels): GRPO changes 1 answer
+per seed, and the two seeds disagree on 5-7 of 600. With independent slips that means ~0.5% per model, about 3 test
+misses each (1 public, 2 private). That is the gap to the top: same recipe, same level, slips land on different
+questions.
+
+**Where the slips are.** Pooled near-misses (p < 0.99 on the reference token) of every chunk3 model on held-out
+questions: almost all are the first digit of a sum whose carry the model has to foresee before writing it
+(`630 + 72 = [7]02`, `56 + 4 + 0 = [6]0`, `31 + 89 = 1[2]0`, `640 + 64 = [7]04`, `11 + 88 = [9]9`), plus a few
+digit-copy confusions with repeated digits (`270 + 27`, `00 + 00 = 00[0]`) and one-digit products
+(`12 * 5 = 50 + [1]0`).
+
+**chunk4** (scripts/make_traces.py): the steps of chunk3 without spaces (a space before a digit is its own token:
+121 -> 96 tokens), and before every such sum the one column that decides its carry, as a two-digit fact:
+`78*9=630+72,3+7=10,702`, `5600+490:00+90=090,56+4+0,6+4+0=10,60`, `31+89,1+9=10,120`. Worst case 121 tokens.
+Trace augmentation (`--aug commute`): a second trace of each NN * NN - NN train question with the factors' roles
+swapped (`97*7`, `97*8` instead of `78*9`, `78*7`); same question and label, 298 extra traces. Arms on fold 0
+(`fmt_f0.sh`): c4, c4aug, c3ns (control), c3a4m1 (more adapter capacity).
