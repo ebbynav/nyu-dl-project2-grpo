@@ -281,3 +281,29 @@ p < 0.9 or p < 0.99 are near-misses. Test questions are refused (no test answer 
 
 Validation check on the candidate: 1 question with a flip (exactly the one greedy miss, at `56 + 4 + 0 = [6]`,
 p = 0.20); 3 questions with a token below 0.9; 9 below 0.99; total NLL 2.15 over 11,763 tokens.
+
+Near-misses of the fold-0 SFT variants (Colab A100, float32, `runs/near_f0`). Held-out fold 0 / validation:
+
+| Model | Questions with a flip (= greedy errors) | Questions with a token p < 0.9 | p < 0.99 | NLL |
+|---|---|---|---|---|
+| `chunk2`, 8 epochs | 5 / 4 | 9 / 7 | 26 / 23 | 27.8 / 13.6 |
+| `chunk3`, 8 epochs | 2 / 4 | 4 / 9 | 12 / 14 | 12.6 / 21.7 |
+| `chunk3`, 12 epochs | **1 / 1** | **2 / 2** | **5 / 12** | **5.2 / 1.7** |
+
+Flips match the greedy error counts exactly (355/296, 358/297, 359/299). The near-miss counts separate the variants
+where accuracy cannot (`chunk3` e8 vs e12 differ by 1-2 errors but 2-4x in near-misses).
+
+### Why GRPO after scripted SFT did nothing, and the fix
+GRPO from the fold-0 `chunk3` e12 model at T = 1: `frac_reward_zero_std` = 1, loss and grad norm 0 at every logged
+step. margins.py's temperature scan on its own training questions (1,440) explains it. The expected number of
+groups of 8 with mixed rewards (the only groups GRPO learns from) at each T:
+
+| T | expected correct samples | informative groups |
+|---|---|---|
+| 1.0 | 1439.7 / 1440 | 2.1 |
+| 1.5 | 1394.3 | 323 |
+| 2.0 | 549.3 | 1380 |
+| 3.0 | 0 | 0 |
+
+So GRPO needs a raised sampling temperature to get any signal. Runs: `grpo_t.sh 1.5` and `grpo_t.sh 2.0` from the
+fold-0 model, judged by held-out near-misses.
