@@ -4,6 +4,7 @@
 # its submission.csv (never submitted from here). Outputs are collected into runs/<name>_out/{sft,grpo}.
 # usage: [STYLE=chunk3] [EPOCHS=12] [LORA=all_r1] [LR=2e-4] [SEED=0] [GRPO=0] [GRPO_ARGS="--temperature 2"] \
 #        bash scripts/pipelines/final_scripted.sh OUT_NAME
+# SFT_FROM=DIR (an adapter folder with run_config.json) skips the traces and SFT and runs GRPO from that adapter.
 set -uo pipefail
 N=$1; R=runs/final/$N
 STYLE=${STYLE:-chunk3}; EPOCHS=${EPOCHS:-12}; LORA=${LORA:-all_r1}; LR=${LR:-2e-4}; SEED=${SEED:-0}; GRPO=${GRPO:-0}
@@ -19,12 +20,17 @@ finish() {  # $1: model dir with adapter/ -> eval, near-misses, test predictions
   cp "$1"/run_config.json "$1"/log.jsonl "runs/${N}_out/$2/" 2>/dev/null
 }
 mkdir -p "$R"
-stage "scripted traces ($STYLE)"
-python -u scripts/make_traces.py --style "$STYLE" --split train --out "$R/traces" || exit 1
-stage "sft on all train ($EPOCHS epochs, lora $LORA, lr $LR, seed $SEED)"
-python -u -m src.sft --data "$R/traces/data.jsonl" --lora "$LORA" --split train --epochs "$EPOCHS" --lr "$LR" --seed "$SEED" \
-  --out "$R/sft" || exit 1
-finish "$R/sft" sft
+if [ -n "${SFT_FROM:-}" ]; then
+  stage "sft adapter from $SFT_FROM"
+  mkdir -p "$R/sft" && cp -r "$SFT_FROM" "$R/sft/adapter" || exit 1
+else
+  stage "scripted traces ($STYLE)"
+  python -u scripts/make_traces.py --style "$STYLE" --split train --out "$R/traces" || exit 1
+  stage "sft on all train ($EPOCHS epochs, lora $LORA, lr $LR, seed $SEED)"
+  python -u -m src.sft --data "$R/traces/data.jsonl" --lora "$LORA" --split train --epochs "$EPOCHS" --lr "$LR" \
+    --seed "$SEED" --out "$R/sft" || exit 1
+  finish "$R/sft" sft
+fi
 if [ "$GRPO" = 1 ]; then
   stage "grpo on all train from the sft adapter (${GRPO_ARGS:-defaults})"
   python -u -m src.grpo --init-adapter "$R/sft/adapter" --split train --use-vllm --lr-scheduler cosine --save-steps 25 \
