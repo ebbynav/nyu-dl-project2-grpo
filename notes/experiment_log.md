@@ -307,3 +307,14 @@ groups of 8 with mixed rewards (the only groups GRPO learns from) at each T:
 
 So GRPO needs a raised sampling temperature to get any signal. Runs: `grpo_t.sh 1.5` and `grpo_t.sh 2.0` from the
 fold-0 model, judged by held-out near-misses.
+
+GRPO at T = 2.0 from the fold-0 `chunk3` e12 model (135 steps, lr 2e-5 cosine, partial reward, G = 8; 37% of samples
+correct, grad norm ~0.2; Colab A100, 25 min):
+
+| Model | fold0 | val | Near-misses fold0 (flip / p<0.9 / p<0.99, NLL) | Near-misses val |
+|---|---|---|---|---|
+| SFT (start) | 359/360 | 299/300 | 1 / 2 / 5, 5.24 | 1 / 2 / 12, 1.71 |
+| + GRPO T = 2.0 | 359/360 | 298/300 | 1 / 3 / 8, 3.84 | 2 / 7 / 10, 6.88 |
+
+Checkpoints 25-135 all score 359 on fold 0 and 297-299 on val. T = 2.0 GRPO does not help and adds a few fragile
+additions on val (`270 + 27 = 397`, `82 + 28 = 100`).
