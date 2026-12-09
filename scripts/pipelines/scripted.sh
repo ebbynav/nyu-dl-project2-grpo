@@ -29,7 +29,7 @@ evaluate "$R/sft"
 if [ "$GRPO" = 1 ]; then
   stage "grpo on $SPLIT"
   python -u -m src.grpo --init-adapter "$R/sft/adapter" --split "$SPLIT" --use-vllm --lr-scheduler cosine --save-steps 10 \
-    --out "$R/grpo" || exit 1
+    ${GRPO_ARGS:-} --out "$R/grpo" || exit 1
   evaluate "$R/grpo"
 fi
 stage done
