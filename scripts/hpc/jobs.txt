@@ -29,3 +29,13 @@ h_v_s1|SEED=1 bash scripts/pipelines/scripted.sh runs/hpc/v_s1 train_nofold0 fol
 h_v_e20|EPOCHS=20 bash scripts/pipelines/scripted.sh runs/hpc/v_e20 train_nofold0 fold0 validation
 h_v_lr4|LR=4e-4 bash scripts/pipelines/scripted.sh runs/hpc/v_lr4 train_nofold0 fold0 validation
 h_v_a4m1|LORA=attn_r4_mlp_r1 bash scripts/pipelines/scripted.sh runs/hpc/v_a4m1 train_nofold0 fold0 validation
+# Dec 9 night (the Colab VM died mid-run; these replace finals_ns.sh phase 2 and retry_f0.sh, one GPU job each).
+# Retry arms on fold 0 + sampled accuracy at T=1.5, against the chunk3ns fold-0 adapter (uploaded from fmt_f0_out).
+h_retry_r1|bash scripts/pipelines/retry_arm.sh r1 1
+h_retry_r2|bash scripts/pipelines/retry_arm.sh r2 2
+h_samp_c3ns|bash scripts/pipelines/samp15.sh runs/fmt_f0_out/c3ns/adapter fold0 runs/retry_f0_out/c3ns
+# chunk3ns finals (seed 0 SFT scored val 300/300 on Colab; the adapter was lost with the VM), SFT + GRPO T=1.5.
+h_ns_s0|STYLE=chunk3ns SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh c3ns_s0
+h_ns_s2|STYLE=chunk3ns SEED=2 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh c3ns_s2
+# Speculative: full-train retry finals, ready if the fold-0 retry arms win.
+h_rt1_s0|STYLE=chunk3nsr TRACE_ARGS='--aug retry --retries 1' SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh rt1_s0

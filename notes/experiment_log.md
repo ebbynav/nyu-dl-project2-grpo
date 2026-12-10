@@ -394,3 +394,19 @@ followed by ` redo <step>=<right value>` and the rest of the trace (`chunk3nsr` 
 slipped part is in the prompt, so there is no loss on it: the model learns to notice and redo, never to slip. Clean
 outputs cost no extra tokens; a redo costs ~12 (worst retry trace 110 tokens). Measured by greedy accuracy and by
 sampled accuracy at T = 1.5 on fold 0 (8 per question), against chunk3ns.
+
+### Dec 9 night: chunk3ns finals (Colab), then the VM died
+
+`finals_ns.sh` finished phase 1 before the Colab VM was released mid-GRPO (no outputs fetched; the numbers below are
+from the job log). `retry_f0.sh` had just started its arms. Both were re-queued on NYU HPC, one GPU job per arm
+(`scripts/hpc/jobs.txt`: `h_retry_r1`, `h_retry_r2`, `h_samp_c3ns`, `h_ns_s0`, `h_ns_s2`, `h_rt1_s0`).
+
+| Model (chunk3ns) | Held-out | Validation | Notes |
+|---|---|---|---|
+| Fold-1 arm (train without fold 1) | fold1 358/360 | 298/300 | chunk3 scored 360/360 + 299/300 here |
+| All train, seed 0 | | **300/300** | 5 near-misses at p < 0.9, none below 0.5 |
+| All train, seed 1 | | 296/300 | misses include two easy questions (`46 + 83`, `85 + 94`) |
+
+- Over folds 0 and 1, chunk3ns and chunk3 are tied (1018/1020 each): the format change is neutral.
+- Seed variance on val is 4 questions for the same recipe (300 vs 296), the same size as every format effect we
+  measured. Validation alone cannot rank recipes; it can only reject bad seeds.
