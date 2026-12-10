@@ -39,3 +39,9 @@ h_ns_s0|STYLE=chunk3ns SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/
 h_ns_s2|STYLE=chunk3ns SEED=2 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh c3ns_s2
 # Speculative: full-train retry finals, ready if the fold-0 retry arms win.
 h_rt1_s0|STYLE=chunk3nsr TRACE_ARGS='--aug retry --retries 1' SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh rt1_s0
+# rev: every sum written ones digit first (no carry to foresee; the held-out misses were all such carries). Fold 0
+# and fold 1 arms with sampled accuracy, a chunk3 fold-1 control (Dec 8 HPC adapter), and a speculative final.
+h_rev_f0|STYLE=rev bash scripts/pipelines/fold_arm.sh rev 0
+h_rev_f1|STYLE=rev bash scripts/pipelines/fold_arm.sh rev 1
+h_samp_c3_f1|bash scripts/pipelines/samp15.sh runs/hpc/scr_f1/sft/adapter fold1 runs/arms_out/f1_c3
+h_rev_s0|STYLE=rev SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh rev_s0

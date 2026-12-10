@@ -201,6 +201,66 @@ def chunk4(expression: str, commute: bool = False) -> tuple[str, int]:
     return "\n".join(lines + [f"FINAL: {r}"]), r
 
 
+def rev(expression: str) -> tuple[str, int]:
+    """Sums written ones digit first. Dec 9 night: every held-out miss of the chunk styles was a carry decided at a
+    column sum of 9 or 10 while writing digits most-significant first (`630+72=602`, `270+27=397`, `53+6+0=69`,
+    `56+4+0=50`, `11+87=108`), the same questions failing across seeds and formats. Written ones digit first, each
+    digit needs only its own column and the carry of the column just written (Lee et al. 2023, "Teaching Arithmetic
+    to Small Transformers"; Zhang-Li et al. 2024, "Reverse That Number!"). Every sum or difference is written
+    reversed after `r`, then as the number, which the next step and FINAL use:
+        78*9=630+72=r207=702
+        78*7=490+56=r645=546
+        7020+546=r6657=7566
+        7566-68=r8947=7498
+        FINAL: 7498
+    A two-digit number times a digit is always its tens part plus its ones part; one-digit products are table facts."""
+    def op(x: int, sign: str, y: int) -> tuple[str, int]:
+        v = x + y if sign == "+" else x - y
+        assert v >= 0
+        return f"{x}{sign}{y}=r{str(v)[::-1]}={v}", v
+
+    def mul(x: int, d: int) -> tuple[str, int]:
+        if x < 10:
+            return f"{x}*{d}={x * d}", x * d
+        t, o = divmod(x, 10)
+        line, v = op(t * 10 * d, "+", o * d)
+        assert v == x * d
+        return f"{x}*{d}={line}", v
+
+    e = expression.replace(" ", "")
+    if m := re.fullmatch(r"(\d+)\*(\d+)-(\d+)", e):  # NN * NN - NN
+        a, b, c = map(int, m.groups())
+        b1, b0 = divmod(b, 10)
+        line, p1 = mul(a, b1)
+        lines, s = [line], p1 * 10
+        if b0:
+            line, p0 = mul(a, b0)
+            lines.append(line)
+            line, s = op(p1 * 10, "+", p0)
+            lines.append(line)
+        line, r = op(s, "-", c)
+        lines.append(line)
+    elif m := re.fullmatch(r"\((\d+)-(\d+)\)\*(\d+)", e):  # (NN - NN) * N
+        a, b, d = map(int, m.groups())
+        line, x = op(a, "-", b)
+        line2, r = mul(x, d)
+        lines = [line, line2]
+    elif m := re.fullmatch(r"(\d+)\+(\d+)\*(\d+)", e):  # NN + N * N
+        a, d1, d2 = map(int, m.groups())
+        line, r = op(a, "+", d1 * d2)
+        lines = [f"{a}+{d1}*{d2}={line}"]
+    elif m := re.fullmatch(r"(\d+)\*(\d+)", e):  # NN * N
+        line, r = mul(*map(int, m.groups()))
+        lines = [line]
+    elif m := re.fullmatch(r"(\d+)([+-])(\d+)", e):  # NN + NN, NN - NN
+        a, sign, b = m.groups()
+        line, r = op(int(a), sign, int(b))
+        lines = [line]
+    else:
+        raise ValueError(f"no procedure for {expression!r}")
+    return "\n".join(lines + [f"FINAL: {r}"]), r
+
+
 STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True),
           # chunk2 with one-digit products written out (`56 * 7 = 350 + 42 = 392`): after chunk2, most remaining
           # fold-0 errors were one-step products. Worst case over every NN * NN - NN question: 122 tokens.
@@ -209,7 +269,8 @@ STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True),
           "chunk3ns": lambda e: (lambda c, r: (nospace(c), r))(*chunk(e, expand=True, uniform=True)),
           "chunk4": chunk4,
           # chunk3ns traces under a prompt that allows ` redo` (for --aug retry: learn to catch and redo a slip)
-          "chunk3nsr": lambda e: (lambda c, r: (nospace(c), r))(*chunk(e, expand=True, uniform=True))}
+          "chunk3nsr": lambda e: (lambda c, r: (nospace(c), r))(*chunk(e, expand=True, uniform=True)),
+          "rev": rev}
 
 
 def slip(v: str, rng: random.Random) -> str:
