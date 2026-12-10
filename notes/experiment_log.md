@@ -486,3 +486,9 @@ GRPO from rev seed 0 is running as a second candidate.
 2400. Test CSV differs from its SFT parent in 2 rows, from rev seed 1 + GRPO in 3, from c3e12_s0 + GRPO in 4.
 Seed 1 is the stronger model on every measure; seed 0 + GRPO is the second candidate. Colab VM shut down
 (18.6 units left).
+
+**Submitted (user's OK, Dec 10 01:56 ET):** rev seed 1 + GRPO T = 1.5 (`runs/rev_s1_g15_out/grpo/submission.csv`,
+ref 59639961): public **0.98888 (178/180)**. Earlier best: ckpt-125 0.96111 (173/180). Two public misses are more
+than the held-out record predicts (0 in 1320 held-out + 300 val: P(>= 2 of 180) is ~1-6% for error rates of
+0.1-0.23%). The test questions match train/val (same templates and operand ranges). Next: the model's own
+confidence on its test completions (no labels), to see whether test has low-confidence questions val does not.
