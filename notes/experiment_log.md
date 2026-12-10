@@ -556,3 +556,19 @@ confidence on its test completions (no labels), to see whether test has low-conf
 - Submitted to HPC: revc fold arms 2–4, and revc finals seeds 0 and 1 (SFT + GRPO T = 1.5).
 - Colab gave no GPU at 18:00 UTC: A100, G4 and L4 each hung at session creation. The CLI was upgraded from 0.7.5
   to 0.8.1 and startup retried.
+
+**Dec 10 afternoon: no cloud GPU, so the Mac runs one arm**
+- Colab: 7 of 10 startup retries failed between 13:14 and 14:59 ET. The balance fell from 17.78 to 17.33 units,
+  though no session ever started.
+- NYU HPC: all 8 A100 jobs are still cycling through node boot failures. Every job is given a node, but no job
+  script has started and none has written a slurm log.
+- Mac (M5, 16 GB, MPS) runs revc seed 0 on fold 0 → `runs/arms_out/f0_revc_mac`:
+  - bf16, batch 8 × grad-accum 2 (= 16, as on GPU);
+  - 13.5 s per step, about 4 h for 12 epochs;
+  - fp32 would take 17.9 s per step.
+- Colab arms changed to revc seed 0 on fold 1, and revc seed 1 on folds 0 and 1. The rev seed-1 fold-0 control
+  already ran on HPC.
+- rev seed 1, fold 0 (HPC), hot sampling: wrong digits 15, noise 20, junk 39. The 15 by first wrong step:
+  - sub 2-2: 5 (`29-19=r0` 5 times);
+  - sub 4-2: 4; add 3+2: 2; mul part, add 3+1, add 4+4 and copy: 1 each.
+  - So rev's seed variance on fold 0 is small: 15 vs 17 wrong digits. revc must come in under about 15.
