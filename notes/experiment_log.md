@@ -454,3 +454,19 @@ The raw T = 1.5 pass@1 is dominated by the junk artefact and is not a useful sel
 
 Next: rev finals (seeds 0 and 1, then GRPO T = 1.5) on Colab; rev out-of-fold on folds 2-4 and a seed-1 replication on
 HPC.
+
+**rev finals, SFT on all train** (Colab A100, `finals_style.sh rev sft rev`, 12 epochs, all_r1, 549,888 params):
+
+| Model | Val greedy | Val NLL | Val questions with p<0.99 | T=1 expected correct | Hot-sampling arithmetic errors (2400) |
+|---|---|---|---|---|---|
+| rev seed 0 | 300/300 | 0.35 | 5 | 299.67 | 26 |
+| **rev seed 1** | **300/300** | **0.04** | **0** | **299.96** | 22 |
+| chunk3 seed 0 (c3e12_s0) | 299/300 | 2.15 | 9 | | |
+| chunk3 seed 0 + GRPO T=1.5 | 299/300 | 3.50 | 5 | 298.45 | |
+
+Test-prediction disagreement between models (rows of 600; model outputs compared with each other, no test answers
+computed): rev s0 vs rev s1: **1**. chunk3 seeds: 5-7. Each model's misses fall on different questions, so the
+disagreement between two seeds bounds their error rate; rev's dropped from ~3 per model to under 1.
+All CSVs: 600 rows, ids in sample order, integer answers.
+
+GRPO T = 1.5 from rev seed 1 is running (`finals_style.sh rev grpo 1`).
