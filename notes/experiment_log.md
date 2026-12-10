@@ -470,3 +470,13 @@ disagreement between two seeds bounds their error rate; rev's dropped from ~3 pe
 All CSVs: 600 rows, ids in sample order, integer answers.
 
 GRPO T = 1.5 from rev seed 1 is running (`finals_style.sh rev grpo 1`).
+
+**rev seed 1 + GRPO T = 1.5** (`runs/rev_s1_g15_out/grpo`, Colab A100 bf16, 168 steps, 22 min): the submission
+candidate.
+- Val 300/300; strict format 300/300, parser disagreements 0, truncated 0, max 85 tokens.
+- Val margins: NLL 0.023 (SFT 0.041), no question with a reference token below p = 0.99; expected correct at
+  T = 1 / 1.5 / 2: 299.98 / 298.0 / 224.4 (SFT 299.96 / 294.1 / 140.7; chunk3 + GRPO 298.45 / 296.4 / 231.8).
+- Hot sampling on val (T = 1.5, 8 per question), arithmetic errors: 5 of 2400 (SFT 22). GRPO at T = 1.5 also removed
+  the junk-after-FINAL artefact (raw pass@1 0.9975).
+- Test CSV identical to its SFT parent's; 1 row differs from rev seed 0, 5 from c3e12_s0 + GRPO.
+GRPO from rev seed 0 is running as a second candidate.
