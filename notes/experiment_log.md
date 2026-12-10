@@ -480,3 +480,9 @@ candidate.
   the junk-after-FINAL artefact (raw pass@1 0.9975).
 - Test CSV identical to its SFT parent's; 1 row differs from rev seed 0, 5 from c3e12_s0 + GRPO.
 GRPO from rev seed 0 is running as a second candidate.
+
+**rev seed 0 + GRPO T = 1.5** (`runs/rev_s0_g15_out/grpo`): val 300/300 (format clean, max 85 tokens), NLL 0.455,
+2 questions below p = 0.9 (`7470+664=r431[8]` 0.78, `4148-36=r2[1]` 0.84), hot-sampling arithmetic errors 8 of
+2400. Test CSV differs from its SFT parent in 2 rows, from rev seed 1 + GRPO in 3, from c3e12_s0 + GRPO in 4.
+Seed 1 is the stronger model on every measure; seed 0 + GRPO is the second candidate. Colab VM shut down
+(18.6 units left).
