@@ -381,3 +381,16 @@ fold0 + validation, 660 questions):
 - chunk3ns is the only arm with no slip and the lowest NLL, but more mild near-misses (25 vs 17 at p < 0.99): a lean,
   not proof. Next (`finals_ns.sh`): chunk3ns on fold 1 (chunk3: 360/360 + 299/300), and on all train for seeds 0 and 1,
   with GRPO T = 1.5 from seed 0.
+
+**Raised-temperature view of the arms** (margins.py: expected number of the 660 fold0 + val reference traces
+sampled exactly, a smooth version of accuracy): T = 1: c3 657.3, c3ns 657.9, a4m1 656.7, c4 656.2. T = 1.5:
+635.0, 638.3, 638.7, 634.2. No format is clearly more robust (at T = 2 chunk3ns gains only because it has no space
+tokens to get wrong). Every variant sits at the same slip floor: ~0.3-0.5% of questions.
+
+**Retry data** (`retry_f0.sh`): if slips are a floor, teach the model to catch them. In the spirit of "Physics of
+Language Models 2.2" (Ye et al. 2024, learning from mistakes): besides each clean trace, a copy of each train
+question's trace where one value right after an `=` is slipped (one digit one off; the first digit half the time),
+followed by ` redo <step>=<right value>` and the rest of the trace (`chunk3nsr` prompt, which allows ` redo`). The
+slipped part is in the prompt, so there is no loss on it: the model learns to notice and redo, never to slip. Clean
+outputs cost no extra tokens; a redo costs ~12 (worst retry trace 110 tokens). Measured by greedy accuracy and by
+sampled accuracy at T = 1.5 on fold 0 (8 per question), against chunk3ns.

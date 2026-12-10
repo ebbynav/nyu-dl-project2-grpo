@@ -54,7 +54,10 @@ def main():
         for line in open(path):
             x = json.loads(line)
             if x["id"] in allowed:
-                examples.append({"prompt": render(tok, x["expression"], prompt), "completion": x["completion"] + eos})
+                # "prefix" (make_traces.py --aug retry): the start of a trace, up to a slipped value, as part of the
+                # prompt, so the loss covers only the ` redo` and the rest
+                examples.append({"prompt": render(tok, x["expression"], prompt) + x.get("prefix", ""),
+                                 "completion": x["completion"] + eos})
     ds = Dataset.from_list(examples).shuffle(seed=args.seed)
 
     prec = precision(args.precision)

@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import random
 import re
 import sys
 from pathlib import Path
@@ -206,7 +207,43 @@ STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True),
           "chunk3": lambda e: chunk(e, expand=True, uniform=True),
           # chunk3 without spaces (control for chunk4: same steps, 25 fewer tokens in the worst case)
           "chunk3ns": lambda e: (lambda c, r: (nospace(c), r))(*chunk(e, expand=True, uniform=True)),
-          "chunk4": chunk4}
+          "chunk4": chunk4,
+          # chunk3ns traces under a prompt that allows ` redo` (for --aug retry: learn to catch and redo a slip)
+          "chunk3nsr": lambda e: (lambda c, r: (nospace(c), r))(*chunk(e, expand=True, uniform=True))}
+
+
+def slip(v: str, rng: random.Random) -> str:
+    """A plausible slip of a computed value: one digit one off (the first digit half the time, where the held-out
+    slips were), same length, no new leading zero."""
+    while True:
+        i = 0 if rng.random() < 0.5 else rng.randrange(len(v))
+        d = int(v[i]) + rng.choice([-1, 1])
+        if not 0 <= d <= 9 or (i == 0 and d == 0 and v[0] != "0" and len(v) > 1):
+            continue
+        w = v[:i] + str(d) + v[i + 1:]
+        if w != v:
+            return w
+
+
+def retry_variants(completion: str, rng: random.Random, k: int) -> list[tuple[str, str]]:
+    """Up to k (prefix, rest) pairs for --aug retry. One value written right after an `=` in a step is replaced by a
+    slip; the rest is ` redo <step>=<right value>`, the rest of that line, and the remaining lines unchanged:
+        prefix `78*9=630+72=602`, rest ` redo 630+72=702\n78*7=...\nFINAL: 7498`
+    The slip is in the prefix, which src.sft appends to the prompt: no loss on it, so the model never learns to slip,
+    only to notice a slip and redo the step."""
+    lines = completion.split("\n")
+    spots = []
+    for li, line in enumerate(lines[:-1]):  # steps only, not the FINAL line
+        for m in re.finditer(r"=(\d+)", line):
+            op_start = max(line.rfind(c, 0, m.start()) for c in ":,=") + 1  # the step: since the last : , = or start
+            spots.append((li, m.start(1), m.end(1), op_start))
+    out = []
+    for li, s, e, op_start in rng.sample(spots, min(k, len(spots))):
+        line, v = lines[li], lines[li][s:e]
+        prefix = "\n".join(lines[:li] + [line[:s] + slip(v, rng)])
+        rest = "\n".join([f" redo {line[op_start:s - 1]}={v}{line[e:]}"] + lines[li + 1:])
+        out.append((prefix, rest))
+    return out
 
 
 def check_prompt(style: str):
@@ -224,9 +261,12 @@ def main():
     ap.add_argument("--style", default="chunk", choices=sorted(STYLES))
     ap.add_argument("--split", default="train", help="train questions only (train, train_fit, train_nofoldK, ...)")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--aug", choices=["commute"], default=None,
+    ap.add_argument("--aug", choices=["commute", "retry"], default=None,
                     help="commute: also write each NN * NN - NN train question's trace with the factors' roles swapped "
-                         "(same question and label; chunk4 only)")
+                         "(same question and label; chunk4 only). retry: also write --retries copies of each train "
+                         "question's trace with one slipped value followed by ` redo` and the step (chunk3nsr only)")
+    ap.add_argument("--retries", type=int, default=1, help="retry examples per question (--aug retry)")
+    ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     if args.style in PROMPTS:
         check_prompt(args.style)
@@ -239,6 +279,8 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     lengths = collections.defaultdict(list)
+    rng = random.Random(args.seed)
+    n_retry = 0
     with open(out / "data.jsonl", "w") as f:
         for r in rows:
             completions = [STYLES[args.style](r["expression"])]
@@ -254,7 +296,18 @@ def main():
                 lengths[r["template"]].append(n)
                 f.write(json.dumps({"id": r["id"], "expression": r["expression"], "template": r["template"],
                                     "difficulty": r["difficulty"], "completion": completion, "n_tokens": n}) + "\n")
+            if args.aug == "retry":
+                assert args.style == "chunk3nsr", "--aug retry is written for chunk3nsr"
+                for prefix, rest in retry_variants(completions[0][0], rng, args.retries):
+                    assert rest.split("\n")[-1] == f"FINAL: {int(r['answer'])}"
+                    n = len(tok(prefix + rest + "<|im_end|>", add_special_tokens=False)["input_ids"])
+                    assert n <= MAX_TOKENS, f"{r['id']} retry: {n} tokens"
+                    n_retry += 1
+                    f.write(json.dumps({"id": r["id"], "expression": r["expression"], "template": r["template"],
+                                        "difficulty": r["difficulty"], "prefix": prefix, "completion": rest,
+                                        "n_tokens": n, "retry": True}) + "\n")
     stats = {"prompt": prompt, "style": args.style, "aug": args.aug, "split": args.split, "rows": len(rows),
+             "retry_rows": n_retry,
              "tokens": {t: {"mean": round(sum(v) / len(v), 1), "max": max(v)} for t, v in sorted(lengths.items())}}
     (out / "stats.json").write_text(json.dumps(stats, indent=1))
     print(json.dumps(stats, indent=1))

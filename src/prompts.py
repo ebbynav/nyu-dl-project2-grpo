@@ -192,6 +192,31 @@ PROMPTS: dict[str, dict[str, str]] = {
         ),
         "user": "Problem: {expression}",
     },
+    # chunk3ns, plus permission to correct a slip: training adds traces with one slipped value followed by ` redo`
+    # and the step again (scripts/make_traces.py --aug retry; no loss on the slipped value).
+    "chunk3nsr": {
+        "system": (
+            f"You are a careful arithmetic solver. {ORDER_LINE} "
+            "Work in small steps, without spaces. To multiply a two-digit number by one digit, multiply its tens and "
+            "its ones, then add. To multiply by a two-digit number, multiply by its tens digit and by its ones digit; "
+            "the tens result times 10 plus the ones result is the product. Add or subtract large numbers in two-digit "
+            "chunks: write the last two digits' result with 3 digits, then add its first digit to the rest. To "
+            "subtract, always borrow 100 for the last two digits and take 1 from the rest. If a value you just wrote "
+            f"is wrong, write ` redo` and that step again, then go on. {FORMAT_LINE}\n\n"
+            "Example 1:\nProblem: (43 - 17) * 6\n43-17=26\n26*6=120+36=156\nFINAL: 156\n\n"
+            "Example 2:\nProblem: 57 * 86 - 48\n"
+            "57*8=400+56=456\n"
+            "57*6=300+42=342\n"
+            "4560+342:60+42=102,45+3+1=49\n"
+            "4902-48:102-48=054,49-1+0=48\n"
+            "FINAL: 4854\n\n"
+            "Example 3:\nProblem: 29 * 70 - 64\n"
+            "29*7=140+63=203\n"
+            "2030-64:130-64=066,20-1+0=19\n"
+            "FINAL: 1966"
+        ),
+        "user": "Problem: {expression}",
+    },
     # chunk3ns, and before every sum whose first digit depends on a carry, the one-digit column that decides the
     # carry, written as two digits (scripts/make_traces.py chunk4; Dec 9 near-miss analysis).
     "chunk4": {
