@@ -6,14 +6,14 @@
 #             300 greedy answers) -> runs/PREFIX_s{0,1}_out/sft
 #   grpo S:   GRPO T = 1.5 on all train from seed S's SFT adapter, then the same validation sampling
 #             -> runs/PREFIX_sS_g15_out/grpo
-# usage: STYLE=rev bash scripts/pipelines/finals_style.sh PREFIX sft
+# usage: bash scripts/pipelines/finals_style.sh PREFIX sft STYLE     (colab.py sh passes arguments, not env vars)
 #        bash scripts/pipelines/finals_style.sh PREFIX grpo 0
 set -uo pipefail
 P=$1; PHASE=$2
 stage() { echo "=== $(date -u +%H:%M:%S) $*"; }
 mkdir -p runs/scr
 if [ "$PHASE" = sft ]; then
-  : "${STYLE:?set STYLE for the sft phase}"
+  export STYLE=${3:?style}
   for s in 0 1; do
     SEED=$s bash scripts/pipelines/final_scripted.sh "${P}_s$s" > "runs/scr/final_${P}_s$s.log" 2>&1 &
   done

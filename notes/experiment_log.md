@@ -410,3 +410,47 @@ from the job log). `retry_f0.sh` had just started its arms. Both were re-queued 
 - Over folds 0 and 1, chunk3ns and chunk3 are tied (1018/1020 each): the format change is neutral.
 - Seed variance on val is 4 questions for the same recipe (300 vs 296), the same size as every format effect we
   measured. Validation alone cannot rank recipes; it can only reject bad seeds.
+
+### Dec 10: rev traces (sums written ones digit first) win the held-out arms
+
+**Why.** Every held-out greedy miss of the chunk styles (66 misses across all runs, `misses.py` in the scratchpad)
+was a carry decided at a column sum of 9 or 10 while writing digits most-significant first: `630+72=602`,
+`270+27=397`, `53+6+0=69`, `56+4+0=50`, `11+87=108`, `46+83=1[3]`. The same questions fail across seeds and
+formats (`67 * 89 - 98` in five runs): a systematic weakness, not noise.
+
+**rev** (`scripts/make_traces.py rev`, prompt `rev`): each sum or difference is written reversed after `r`, ones
+digit first, then as the number, which the next step and FINAL use. Each written digit then needs only its own
+column and the carry just written. `78*9=630+72=r207=702`, `7020+546=r6657=7566`, `7566-68=r8947=7498`. Worst
+NN * NN - NN trace 85 tokens (chunk3ns 96). A two-digit number times a digit is always tens part + ones part, also
+when the ones part is 0 (chunk3 had a rare branch there, one of its fold-1 misses).
+
+**Arms** (Colab A100, seed 0, 12 epochs, all_r1, held-out fold + validation; `colab_arms.sh`):
+
+| Arm | Held-out greedy | Val greedy | NLL (fold / val) | Questions with p<0.99 | Flips | T=1 expected correct |
+|---|---|---|---|---|---|---|
+| **rev, fold 0** | **360/360** | **300/300** | 0.46 / 0.47 | 4 + 8 | 0 | 659.1 / 660 |
+| **rev, fold 1** | **360/360** | **300/300** | 0.40 / 0.10 | 2 + 1 | 0 | 659.5 / 660 |
+| chunk3ns, fold 0 | 360/360 | 300/300 | 0.91 / 1.49 | 10 + 15 | 0 | 657.9 / 660 |
+| chunk3ns, fold 1 | 358/360 | 298/300 | | | | |
+| retry r1 (chunk3nsr), fold 0 | 358/360 | 300/300 | 6.15 / 4.79 | 10 + 17 | 2 + 2 | 653.7 / 660 |
+
+Lowest reference-token probability in any rev question: 0.75 (`7830+87=r719[7]`).
+
+**Hot sampling (T = 1.5, 8 per fold question).** Most "failures" are correct traces that never stop: at T = 1.5 the
+model samples junk vocabulary after `FINAL: <right answer>`, which greedy decoding never does. Counting only the
+arithmetic (first FINAL value), and splitting wrong digits from junk tokens:
+
+| fold 0 | wrong of 2880 | wrong digits | junk tokens |
+|---|---|---|---|
+| rev | 40 | **14** | 26 |
+| chunk3ns | 27 | 21 | 6 |
+| retry r1 | 60 | 24 | 36 |
+
+(rev fold 1: 17 wrong, 7 wrong digits.) rev lets more junk through mid-trace at T = 1.5 (after `=r` the pretrained
+prior is weaker), but makes fewer arithmetic errors, and every measure that bears on greedy decoding favours it.
+The raw T = 1.5 pass@1 is dominated by the junk artefact and is not a useful selection metric.
+
+**Retry data loses**: more slips, two flips, 358/360; the model learns that slips happen. Dropped.
+
+Next: rev finals (seeds 0 and 1, then GRPO T = 1.5) on Colab; rev out-of-fold on folds 2-4 and a seed-1 replication on
+HPC.
