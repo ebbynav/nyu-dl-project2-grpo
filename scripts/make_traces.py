@@ -201,7 +201,29 @@ def chunk4(expression: str, commute: bool = False) -> tuple[str, int]:
     return "\n".join(lines + [f"FINAL: {r}"]), r
 
 
-def rev(expression: str) -> tuple[str, int]:
+def carry_pairs(x: int, sign: str, y: int) -> str:
+    """Column pairs, ones column first: for each column the carry (or borrow) it passes on, then its digit.
+    7650+765 -> 05 11 14 08 (then 8415); 1024-38 -> 16 18 19 00 (then 986)."""
+    xs, ys = str(x)[::-1], str(y)[::-1]
+    out, c = [], 0
+    for i in range(max(len(xs), len(ys))):
+        a = int(xs[i]) if i < len(xs) else 0
+        b = int(ys[i]) if i < len(ys) else 0
+        if sign == "+":
+            c, d = divmod(a + b + c, 10)
+        else:
+            d = a - b - c
+            c = int(d < 0)
+            d += 10 * c
+        out.append(f"{c}{d}")
+    assert sign == "+" or c == 0, (x, sign, y)
+    digits = "".join(p[1] for p in out)[::-1]
+    v = x + y if sign == "+" else x - y
+    assert int(("1" if c else "") + digits) == v, (x, sign, y)
+    return "".join(out)
+
+
+def rev(expression: str, pairs: bool = False) -> tuple[str, int]:
     """Sums written ones digit first. Dec 9 night: every held-out miss of the chunk styles was a carry decided at a
     column sum of 9 or 10 while writing digits most-significant first (`630+72=602`, `270+27=397`, `53+6+0=69`,
     `56+4+0=50`, `11+87=108`), the same questions failing across seeds and formats. Written ones digit first, each
@@ -213,10 +235,21 @@ def rev(expression: str) -> tuple[str, int]:
         7020+546=r6657=7566
         7566-68=r8947=7498
         FINAL: 7498
-    A two-digit number times a digit is always its tens part plus its ones part; one-digit products are table facts."""
+    A two-digit number times a digit is always its tens part plus its ones part; one-digit products are table facts.
+
+    pairs=True (style revc, Dec 10): each sum or difference is written as column pairs after `c` instead of reversed
+    digits after `r` (carry_pairs). The rev finals still wavered where `r` leaves the carry implicit: chained carries
+    in the 4-digit sum (`7650+765=r52|48`) and chained borrows in the final difference (`2125-29=r69|02`). With pairs
+    the carry into each column is the digit written just before it:
+        78*9=630+72=c021007=702
+        78*7=490+56=c061405=546
+        7020+546=c06060507=7566
+        7566-68=c18190407=7498"""
     def op(x: int, sign: str, y: int) -> tuple[str, int]:
         v = x + y if sign == "+" else x - y
         assert v >= 0
+        if pairs:
+            return f"{x}{sign}{y}=c{carry_pairs(x, sign, y)}={v}", v
         return f"{x}{sign}{y}=r{str(v)[::-1]}={v}", v
 
     def mul(x: int, d: int) -> tuple[str, int]:
@@ -270,7 +303,8 @@ STYLES = {"chunk": chunk, "chunk2": lambda e: chunk(e, uniform=True),
           "chunk4": chunk4,
           # chunk3ns traces under a prompt that allows ` redo` (for --aug retry: learn to catch and redo a slip)
           "chunk3nsr": lambda e: (lambda c, r: (nospace(c), r))(*chunk(e, expand=True, uniform=True)),
-          "rev": rev}
+          "rev": rev,
+          "revc": lambda e: rev(e, pairs=True)}
 
 
 def slip(v: str, rng: random.Random) -> str:

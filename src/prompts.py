@@ -269,6 +269,33 @@ PROMPTS: dict[str, dict[str, str]] = {
         ),
         "user": "Problem: {expression}",
     },
+    # rev with every carry and borrow written (scripts/make_traces.py rev(pairs=True)): after the letter c, one pair
+    # per column, ones column first: the carry or borrow the column passes on, then its digit (Dec 10 analysis: the
+    # rev models still wavered on chained carries and borrows, which rev leaves implicit).
+    "revc": {
+        "system": (
+            f"You are a careful arithmetic solver. {ORDER_LINE} "
+            "Work in small steps, without spaces. Write each sum or difference column by column, ones column first, "
+            "after the letter c: for each column write two digits, the carry or borrow it passes to the next column "
+            "and then its digit. Then write the number itself. To multiply a two-digit number by one digit, multiply "
+            "its tens and its ones, then add. To multiply by a two-digit number, multiply by its tens digit and by "
+            "its ones digit; the tens result times 10 plus the ones result is the product. "
+            f"{FORMAT_LINE}\n\n"
+            "Example 1:\nProblem: (43 - 17) * 6\n43-17=c1602=26\n26*6=120+36=c060501=156\nFINAL: 156\n\n"
+            "Example 2:\nProblem: 57 * 86 - 48\n"
+            "57*8=400+56=c060504=456\n"
+            "57*6=300+42=c020403=342\n"
+            "4560+342=c02100904=4902\n"
+            "4902-48=c14150804=4854\n"
+            "FINAL: 4854\n\n"
+            "Example 3:\nProblem: 29 * 70 - 64\n"
+            "29*7=140+63=c031002=203\n"
+            "2030-64=c16161901=1966\n"
+            "FINAL: 1966\n\n"
+            "Example 4:\nProblem: 67 + 25\n67+25=c1209=92\nFINAL: 92"
+        ),
+        "user": "Problem: {expression}",
+    },
 }
 
 # Expressions that appear in the worked examples above (checked against val/test in tests).

@@ -51,3 +51,11 @@ h_rev_f2|STYLE=rev bash scripts/pipelines/fold_arm.sh rev 2
 h_rev_f3|STYLE=rev bash scripts/pipelines/fold_arm.sh rev 3
 h_rev_f4|STYLE=rev bash scripts/pipelines/fold_arm.sh rev 4
 h_rev1_f0|STYLE=rev SEED=1 bash scripts/pipelines/fold_arm.sh rev_s1 0
+# Dec 10 midday: revc writes every carry and borrow as column pairs (the rev finals still wavered on chained carries
+# and borrows). Folds 0 and 1 run on Colab (colab_revc.sh); folds 2-4 here for the out-of-fold record next to rev's,
+# and speculative revc finals (SFT + GRPO T=1.5), used only if revc wins the held-out comparison.
+h_revc_f2|STYLE=revc bash scripts/pipelines/fold_arm.sh revc 2
+h_revc_f3|STYLE=revc bash scripts/pipelines/fold_arm.sh revc 3
+h_revc_f4|STYLE=revc bash scripts/pipelines/fold_arm.sh revc 4
+h_revc_s0|STYLE=revc SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh revc_s0
+h_revc_s1|STYLE=revc SEED=1 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh revc_s1

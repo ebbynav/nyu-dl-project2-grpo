@@ -492,3 +492,67 @@ ref 59639961): public **0.98888 (178/180)**. Earlier best: ckpt-125 0.96111 (173
 than the held-out record predicts (0 in 1320 held-out + 300 val: P(>= 2 of 180) is ~1-6% for error rates of
 0.1-0.23%). The test questions match train/val (same templates and operand ranges). Next: the model's own
 confidence on its test completions (no labels), to see whether test has low-confidence questions val does not.
+
+## Dec 10 (midday): where rev still wavers, and style revc
+
+**Diagnosis without labels** (model outputs only; no test answer computed):
+- The rev models (seeds 0 and 1, SFT and + GRPO) disagree on 3 test rows, all `NN * NN - NN`, each by one digit.
+- In both GRPO models' greedy traces of those rows, the low-confidence tokens are all in two step types:
+  - chained carries in the 4-digit + 3-digit sum: seed 1 `7650+765=r52[4]` p = 0.90; seed 0 `7650+680=r037[7]`
+    p = 0.79;
+  - chained borrows in the final difference: `2125-29=r69[1]` p = 0.95 (seed 1) vs `r69[0]` p = 0.68 (seed 0).
+- Labelled held-out near-misses are of the same kind: `3920+441=r163[4]`, `7830+87=r719[7]` (the carry into a
+  column whose shorter operand has run out), `7470+664=r431[8]`, `4148-36=r2[1]`.
+- No candidate ever predicted a negative test answer.
+- In rev the carry into a column is never written: the model infers it from the previous column. That inference is
+  where it wavers.
+
+**Hot-sampling errors, re-scored** (`scripts/compare_arms.py`, re-created from the lost scratch script):
+- T = 1.5 samples now fall into three groups:
+  - wrong digits in a clean trace;
+  - a noise token inside the trace (`160+forty`, `r24_genre`, `ICIAL: 111`), which greedy never produces;
+  - junk after a right FINAL.
+- Wrong digits on clean traces, with the first wrong step:
+
+  | Arm | Wrong digits | First wrong step |
+  |---|---|---|
+  | rev fold 0 | 17 / 2880 | add 4+3: 3, add 4+2: 3, copy: 3, add 3+2: 2, mul part: 2, ... |
+  | rev fold 1 | 6 / 2880 | sub 4-2: 3, add 4+3: 3 |
+  | rev s1 + GRPO val | 2 / 2400 | |
+  | rev s0 + GRPO val | 6 / 2400 | |
+
+- The earlier counts (14 and 7) used a looser rule.
+- The multi-digit sums and differences dominate.
+
+**Style revc** (`scripts/make_traces.py` `rev(pairs=True)`, `PROMPTS["revc"]`):
+- Each sum or difference is written ones column first as column pairs after `c`: the carry or borrow the column
+  passes on, then its digit. The number follows.
+  - Example: `78*9=630+72=c021007=702`, then `7020+546=c06060507=7566` and `7566-68=c18190407=7498`.
+- The carry into every column is the digit written just before it.
+- All 1800 train traces were checked against the labels. The longest is 99 tokens (mean 90 for `NN * NN - NN`;
+  rev: 85 and 77.8).
+- Held-out arms on Colab (`scripts/pipelines/colab_revc.sh`):
+  - revc on folds 0 and 1, seed 0;
+  - rev seed 1 on fold 0, as the seed-variance control.
+
+**Confidence pass of the submitted model** (`scripts/self_conf.py`, Mac MPS; model outputs only):
+- The Mac's greedy decode matches the submitted CSV on 600/600 rows.
+- Test: 1 question with a token below p = 0.9 and 2 below 0.99:
+  - `7650+765=r5[2]` p = 0.896 (runner-up 1);
+  - `2125-29=r69[1]` p = 0.949 (runner-up 0).
+  - Both are the rows the seeds disagree on, at the carry and borrow steps revc targets.
+- Below 0.999: test 5 of 600, val 3 of 300, so test is no harder than val. Val has nothing below 0.99.
+- No reversal or FINAL inconsistencies on either split.
+- Diagnosis only, never selection.
+
+**HPC results (overnight):**
+- rev seed 0 + GRPO T = 1.5 (`runs/final/rev_s0` on HPC; a different run from Colab's rev_s0_g15):
+  - val 300/300, NLL 0.08, 1 question below p = 0.99;
+  - its test CSV differs from rev s1 + GRPO in 2 rows and from Colab rev s0 + GRPO in 1, all among the same 3
+    disputed rows.
+- rev seed 1 on fold 0: 360/360 and val 300/300, NLL 0.34 / 0.28. Its near-misses are differences ending in zero,
+  e.g. `29-19=r0[1]` p = 0.86.
+- chunk3ns finals (seeds 0 and 2, + GRPO): val 297–299/300, NLL 9.7–20. This confirms rev.
+- Submitted to HPC: revc fold arms 2–4, and revc finals seeds 0 and 1 (SFT + GRPO T = 1.5).
+- Colab gave no GPU at 18:00 UTC: A100, G4 and L4 each hung at session creation. The CLI was upgraded from 0.7.5
+  to 0.8.1 and startup retried.
