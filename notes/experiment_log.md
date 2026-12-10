@@ -360,3 +360,24 @@ digit-copy confusions with repeated digits (`270 + 27`, `00 + 00 = 00[0]`) and o
 Trace augmentation (`--aug commute`): a second trace of each NN * NN - NN train question with the factors' roles
 swapped (`97*7`, `97*8` instead of `78*9`, `78*7`); same question and label, 298 extra traces. Arms on fold 0
 (`fmt_f0.sh`): c4, c4aug, c3ns (control), c3a4m1 (more adapter capacity).
+
+**Fold-0 format arms** (`fmt_f0.sh`, Colab A100, 4 arms in parallel, ~37 min; seed 0, 12 epochs; near-misses summed over
+fold0 + validation, 660 questions):
+
+| Arm | Correct | Flips | p<0.9 | p<0.99 | NLL |
+|---|---|---|---|---|---|
+| chunk3 (baseline) | 658 | 2 | 4 | 17 | 6.95 |
+| **chunk3ns** (no spaces) | **660** | **0** | 5 | 25 | **2.40** |
+| chunk3, attention r4 + MLP r1 | 658 | 2 | 8 | 21 | 4.39 |
+| chunk4 (carry column first) | 657 | 3 | 6 | 20 | 8.04 |
+| chunk4 + commuted traces | 657 | n/a | | | |
+
+- chunk4 did not remove the slips; they moved to other steps (`158-76=0[8]2`, `92+98,2+8=10,1[9]0`,
+  `00+00=00[0]`). The "foresee the carry" explanation is not the whole story: the slip rate looks like a floor of the
+  model, wherever the digits are.
+- The commuted-trace augmentation makes the first token a coin flip between two valid orders (p ~ 0.45 at the start
+  of every hard trace), so its near-miss counts are not comparable; its accuracy is worse (657).
+- More adapter capacity does not help.
+- chunk3ns is the only arm with no slip and the lowest NLL, but more mild near-misses (25 vs 17 at p < 0.99): a lean,
+  not proof. Next (`finals_ns.sh`): chunk3ns on fold 1 (chunk3: 360/360 + 299/300), and on all train for seeds 0 and 1,
+  with GRPO T = 1.5 from seed 0.
