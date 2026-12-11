@@ -572,3 +572,34 @@ confidence on its test completions (no labels), to see whether test has low-conf
   - sub 2-2: 5 (`29-19=r0` 5 times);
   - sub 4-2: 4; add 3+2: 2; mul part, add 3+1, add 4+4 and copy: 1 each.
   - So rev's seed variance on fold 0 is small: 15 vs 17 wrong digits. revc must come in under about 15.
+
+**Dec 10 evening: HPC is back, and revc loses**
+- The A100 nodes started booting around 20:20 ET. Every queued job then ran, except h_rev_f4, which vanished from
+  the queue without a log and was resubmitted.
+- The Mac arm was stopped at step 415 of 1080: 14 GB in use, 13.5 GB of swap, and 30–100 s per step instead of the
+  benchmark's 13.5. Nothing from it is used.
+- Colab stayed down all day (attempts 1–20 all failed). The retry loop is stopped; the balance is still 17.33.
+
+| arm (seed 0) | fold greedy | val greedy | fold NLL / q p<0.99 | val NLL / q p<0.99 |
+|---|---|---|---|---|
+| rev fold 2 | 359/360 | 299/300 | 1.88 / 5 | 2.75 / 5 |
+| rev fold 3 | 360/360 | 300/300 | 0.11 / 0 | 0.20 / 3 |
+| revc fold 3 | 357/360 | 298/300 | 10.25 / 19 | ? |
+| revc fold 4 | 357/360 | 300/300 | 15.87 / 12 | 11.24 / 9 |
+
+| final, val | SFT | + GRPO T = 1.5 |
+|---|---|---|
+| revc seed 0 | 298/300, NLL 16.4 | 298/300, NLL 11.6 |
+| revc seed 1 | 300/300, NLL 0.83, 8 below p = 0.99 | — |
+
+- revc fails at the step it was meant to fix: the borrow it must write *before* each subtraction digit.
+  - Examples: `5247-45=c02[0]` p = 0.001; `3290-90=c00[0]` p = 0.002; `2821-22=c[1]` p = 0.20.
+  - Making the borrow explicit means deciding it before the digit; rev only has to read it off the digit just written.
+- **Decision: keep rev; revc is dropped.**
+- rev is not perfect either. Fold 2 gave 359/360 and val 299/300; the misses are again a 4+3 carry
+  (`3430+392=r22[8]`) and differences ending in zero.
+- So the plan's fallback is now running: GRPO T = 1.5 from the rev SFT adapters with NN*NN-NN at 5× (half of all
+  prompts), then val sampling at T = 1.5.
+  - h_rev_s1_os5 starts from the submitted model's SFT adapter, uploaded as runs/init/rev_s1_sft.
+  - h_rev_s0_os5 starts from the HPC rev seed 0 SFT adapter.
+  - h_rev_f4 is resubmitted for the out-of-fold record.

@@ -59,3 +59,8 @@ h_revc_f3|STYLE=revc bash scripts/pipelines/fold_arm.sh revc 3
 h_revc_f4|STYLE=revc bash scripts/pipelines/fold_arm.sh revc 4
 h_revc_s0|STYLE=revc SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh revc_s0
 h_revc_s1|STYLE=revc SEED=1 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pipelines/final_scripted.sh revc_s1
+# Dec 10 evening: revc lost (folds 3 and 4: 357/360 each, NLL 10-16; rev fold 3: 360/360, NLL 0.11). Fallback: GRPO
+# T=1.5 from the rev SFT adapters with NN*NN-NN (the only template that still wavers) at 5x, half of all prompts.
+# runs/init/rev_s1_sft is the SFT adapter of the submitted model (rev_s1_g15), uploaded from the Mac.
+h_rev_s1_os5|SFT_FROM=runs/init/rev_s1_sft SEED=1 GRPO=1 GRPO_ARGS='--temperature 1.5 --oversample NN*NN-NN=5' bash scripts/pipelines/final_scripted.sh rev_s1_os5 && bash scripts/pipelines/samp15.sh runs/final/rev_s1_os5/grpo/adapter validation runs/rev_s1_os5_out/grpo
+h_rev_s0_os5|SFT_FROM=runs/final/rev_s0/sft/adapter SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5 --oversample NN*NN-NN=5' bash scripts/pipelines/final_scripted.sh rev_s0_os5 && bash scripts/pipelines/samp15.sh runs/final/rev_s0_os5/grpo/adapter validation runs/rev_s0_os5_out/grpo
