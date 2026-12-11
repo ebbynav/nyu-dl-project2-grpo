@@ -87,3 +87,19 @@ h_fin_s0_s2|RECIPE=s2only TEST=1 bash scripts/pipelines/grpo_recipe.sh rev_s0_os
 h_fin_s1_s2|RECIPE=s2only TEST=1 SEED=1 bash scripts/pipelines/grpo_recipe.sh rev_s1_os5 runs/final/rev_s1_os5/grpo/adapter train validation
 h_fin_s0_focus|RECIPE=focus TEST=1 bash scripts/pipelines/grpo_recipe.sh rev_s0_focus runs/final/rev_s0/sft/adapter train validation
 h_fin_s1_focus|RECIPE=focus TEST=1 SEED=1 bash scripts/pipelines/grpo_recipe.sh rev_s1_focus runs/init/rev_s1_sft train validation
+# Trace reward (TA-approved Dec 11): 5-fold comparison against os5 (h_gA) and focus (h_gB), same SFT adapters and
+# measurements; then all-train finals, used only if a trace recipe wins the folds. Submit with TIME=02:00:00.
+h_gC_f0|RECIPE=trace bash scripts/pipelines/grpo_recipe.sh trace runs/init/f0_rev_sft train_nofold0 fold0 validation
+h_gD_f0|RECIPE=tfocus bash scripts/pipelines/grpo_recipe.sh tfocus runs/init/f0_rev_sft train_nofold0 fold0 validation
+h_gC_f1|RECIPE=trace bash scripts/pipelines/grpo_recipe.sh trace runs/init/f1_rev_sft train_nofold1 fold1 validation
+h_gD_f1|RECIPE=tfocus bash scripts/pipelines/grpo_recipe.sh tfocus runs/init/f1_rev_sft train_nofold1 fold1 validation
+h_gC_f2|RECIPE=trace bash scripts/pipelines/grpo_recipe.sh trace runs/scr/f2_rev/sft/adapter train_nofold2 fold2 validation
+h_gD_f2|RECIPE=tfocus bash scripts/pipelines/grpo_recipe.sh tfocus runs/scr/f2_rev/sft/adapter train_nofold2 fold2 validation
+h_gC_f3|RECIPE=trace bash scripts/pipelines/grpo_recipe.sh trace runs/scr/f3_rev/sft/adapter train_nofold3 fold3 validation
+h_gD_f3|RECIPE=tfocus bash scripts/pipelines/grpo_recipe.sh tfocus runs/scr/f3_rev/sft/adapter train_nofold3 fold3 validation
+h_gC_f4|RECIPE=trace bash scripts/pipelines/grpo_recipe.sh trace runs/scr/f4_rev/sft/adapter train_nofold4 fold4 validation
+h_gD_f4|RECIPE=tfocus bash scripts/pipelines/grpo_recipe.sh tfocus runs/scr/f4_rev/sft/adapter train_nofold4 fold4 validation
+h_fin_s0_trace|RECIPE=trace TEST=1 bash scripts/pipelines/grpo_recipe.sh rev_s0_trace runs/final/rev_s0/sft/adapter train validation
+h_fin_s1_trace|RECIPE=trace TEST=1 SEED=1 bash scripts/pipelines/grpo_recipe.sh rev_s1_trace runs/init/rev_s1_sft train validation
+h_fin_s0_tfocus|RECIPE=tfocus TEST=1 bash scripts/pipelines/grpo_recipe.sh rev_s0_tfocus runs/final/rev_s0/sft/adapter train validation
+h_fin_s1_tfocus|RECIPE=tfocus TEST=1 SEED=1 bash scripts/pipelines/grpo_recipe.sh rev_s1_tfocus runs/init/rev_s1_sft train validation

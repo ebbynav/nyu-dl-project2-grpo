@@ -6,6 +6,10 @@
 #   RECIPE=stage2 os5, then mine with the os5 adapter the same way and run a short second GRPO from it (1 epoch,
 #                 lr 1e-5, --focus x4); both models are measured
 #   RECIPE=s2only SFT_ADAPTER is already an os5 GRPO adapter: only the second stage runs and is measured
+#   RECIPE=trace  os5 with --reward trace (TA-approved Dec 11): wrong answers earn partial credit for the share of
+#                 the scripted reference trace they match before the first divergence. The references are built
+#                 here from SPLIT only (make_traces.py --style ${STYLE:-rev}, checked against the train labels).
+#   RECIPE=tfocus trace plus the focus weighting
 # After each model: greedy eval on every EVAL split, margins.py near-misses, sampling at T = 1.5 with n = 64 on the first
 # EVAL split, and with TEST=1 the test predictions (never submitted from here).
 # Outputs -> runs/arms_out/<first EVAL>_<NAME> (stage2 also ..._s2; BASE64=1 adds the SFT adapter's own n = 64
@@ -18,6 +22,7 @@ NAME=$1; SFT=$2; SPLIT=$3; shift 3; EVALS=("$@"); E0=${EVALS[0]}
 RECIPE=${RECIPE:-os5}; SEED=${SEED:-0}; TEST=${TEST:-0}
 R=runs/recipes/${E0}_$NAME; O=runs/arms_out/${E0}_$NAME
 OS5=(--temperature 1.5 --oversample "NN*NN-NN=5")
+TRACE=(--reward trace --reference "$R/ref/data.jsonl")
 stage() { echo; echo "=== $(date -u +%H:%M:%S) $*"; }
 
 mine() {  # $1 adapter, $2 out dir -> $2/focus.jsonl: a sample fails only if its FIRST `FINAL:` value is wrong
@@ -44,6 +49,12 @@ with open(f"{d}/samples.jsonl") as f, open(f"{d}/focus.jsonl", "w") as g:
 print(f"mined {n} samples: {bad} with a wrong first FINAL, on {len(weak)} of {len(label)} questions")
 EOF
   test -s "$2/focus.jsonl"
+}
+
+ref() {  # scripted reference traces of SPLIT's questions only (held-out questions are never loaded)
+  stage "reference traces of $SPLIT (style ${STYLE:-rev})"
+  python -u scripts/make_traces.py --style "${STYLE:-rev}" --split "$SPLIT" --out "$R/ref" | tr -d ' \n' | cut -c1-200
+  echo; test -s "$R/ref/data.jsonl"
 }
 
 grpo() {  # $1 init adapter, $2 out dir, then extra src.grpo arguments
@@ -82,6 +93,10 @@ case $RECIPE in
   os5|stage2) grpo "$SFT" "$R/grpo" "${OS5[@]}" || exit 1 ;;
   focus) mine "$SFT" "$R/mine" || exit 1
          grpo "$SFT" "$R/grpo" "${OS5[@]}" --focus "$R/mine/focus.jsonl" --focus-factor 4 || exit 1 ;;
+  trace) ref || exit 1
+         grpo "$SFT" "$R/grpo" "${OS5[@]}" "${TRACE[@]}" || exit 1 ;;
+  tfocus) ref || exit 1; mine "$SFT" "$R/mine" || exit 1
+          grpo "$SFT" "$R/grpo" "${OS5[@]}" "${TRACE[@]}" --focus "$R/mine/focus.jsonl" --focus-factor 4 || exit 1 ;;
   s2only) FIRST=$SFT ;;  # SFT_ADAPTER is already an os5 GRPO adapter: run only the second stage from it
   *) echo "unknown RECIPE=$RECIPE"; exit 2 ;;
 esac
