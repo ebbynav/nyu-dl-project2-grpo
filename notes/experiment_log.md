@@ -625,3 +625,25 @@ an A100)**
   Saved as `runs/rev_s{1,0}_os5_out/grpo/submission.csv`.
 - The val counts (0–2 wrong digits) are too small to rank the models, so h_samp64_a/b sample each of the 4 finals at
   n = 64 (19,200 samples each) on val. `samp15.sh` gained `BATCH`.
+
+**Dec 11 (early morning): val sampling at n = 64 ranks the four rev finals (19,200 samples each, T = 1.5)**
+
+| model | wrong digits (questions) | noise | junk |
+|---|---|---|---|
+| rev s0 + GRPO os5 (`rev_s0_os5`) | **4 (4)** | **7** | 20 |
+| rev s1 + GRPO os5 (`rev_s1_os5`) | 8 (6) | 12 | 23 |
+| rev s1 + GRPO (submitted) | 19 (16) | 23 | 25 |
+| rev s0 + GRPO (HPC) | 22 (14) | 21 | 34 |
+
+- Oversampling NN*NN-NN in GRPO cut wrong digits 2–5× and noise tokens 2–3× for both seeds.
+- `rev_s0_os5` has no NN*NN-NN error at all. Its 4 are a 2-digit subtraction (`70-68=r0`), `93-93`, a
+  mul-part copy (`44*8=320+30`) and a sign slip (`53-13+r6`).
+- `rev_s1_os5`'s 8 include 5 at NN*NN-NN (3 the same question), mostly a 4+3 sum or the final subtraction.
+- `rev_s0_os5` ranks first on every held-out metric:
+  - val 300/300, NLL 0.014 (lowest), 0 questions below p = 0.99;
+  - fewest wrong digits and noise tokens.
+  - It is the submission candidate.
+- rev fold 4 (seed 0 SFT): 360/360 on the fold, 299/300 val, NLL 0.31.
+- Out-of-fold rev seed-0 SFT on all 1800 train questions: folds 0, 1, 3, 4 at 360/360, fold 2 at 359/360, so
+  1799/1800.
+- Both new CSVs passed `scripts/submit.sh`'s checks. Kaggle allows 5 submissions today.
