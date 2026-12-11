@@ -64,3 +64,7 @@ h_revc_s1|STYLE=revc SEED=1 GRPO=1 GRPO_ARGS='--temperature 1.5' bash scripts/pi
 # runs/init/rev_s1_sft is the SFT adapter of the submitted model (rev_s1_g15), uploaded from the Mac.
 h_rev_s1_os5|SFT_FROM=runs/init/rev_s1_sft SEED=1 GRPO=1 GRPO_ARGS='--temperature 1.5 --oversample NN*NN-NN=5' bash scripts/pipelines/final_scripted.sh rev_s1_os5 && bash scripts/pipelines/samp15.sh runs/final/rev_s1_os5/grpo/adapter validation runs/rev_s1_os5_out/grpo
 h_rev_s0_os5|SFT_FROM=runs/final/rev_s0/sft/adapter SEED=0 GRPO=1 GRPO_ARGS='--temperature 1.5 --oversample NN*NN-NN=5' bash scripts/pipelines/final_scripted.sh rev_s0_os5 && bash scripts/pipelines/samp15.sh runs/final/rev_s0_os5/grpo/adapter validation runs/rev_s0_os5_out/grpo
+# Dec 11: all four rev + GRPO finals are 300/300 on val with 0-2 wrong digits in 2400 samples at T = 1.5, too few to
+# rank them. 64 samples per val question (19,200 per model) instead. runs/init/rev_s1_g15 is the submitted model.
+h_samp64_a|for m in init/rev_s1_g15:s1g final/rev_s1_os5/grpo/adapter:s1os5; do N=64 BATCH=8 bash scripts/pipelines/samp15.sh runs/${m%%:*} validation runs/samp64/${m##*:}; done
+h_samp64_b|for m in final/rev_s0_os5/grpo/adapter:s0os5 final/rev_s0/grpo/adapter:s0g; do N=64 BATCH=8 bash scripts/pipelines/samp15.sh runs/${m%%:*} validation runs/samp64/${m##*:}; done

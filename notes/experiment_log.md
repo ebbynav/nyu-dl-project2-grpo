@@ -603,3 +603,25 @@ confidence on its test completions (no labels), to see whether test has low-conf
   - h_rev_s1_os5 starts from the submitted model's SFT adapter, uploaded as runs/init/rev_s1_sft.
   - h_rev_s0_os5 starts from the HPC rev seed 0 SFT adapter.
   - h_rev_f4 is resubmitted for the out-of-fold record.
+
+**Dec 11 (night): the oversampled GRPO finals (`NN*NN-NN` at 5×, T = 1.5, 3 epochs over 3000 prompts, ~40 min on
+an A100)**
+
+| model | val | NLL | q p<0.9 / 0.99 | T = 1.5 (2400 samples): wrong digits / noise / junk |
+|---|---|---|---|---|
+| rev s1 + GRPO (submitted, public 0.98888) | 300/300 | 0.023 | 0 / 0 | 2 / 3 / 3 |
+| rev s1 + GRPO os5 (`rev_s1_os5`) | 300/300 | 0.019 | 0 / 0 | 1 / 2 / 2 |
+| rev s0 + GRPO os5 (`rev_s0_os5`) | 300/300 | 0.014 | 0 / 0 | 0 / 1 / 4 |
+
+- Both new finals:
+  - strict format 300/300, no parser disagreements, nothing truncated, at most 85 tokens;
+  - test CSVs of 600 integer rows (CRLF, like the submitted one).
+- Test, comparing model outputs only (a variance check, not a selection rule):
+  - `rev_s0_os5` differs from the submitted CSV on 2 rows. These are 0346 and 0529, the two rows whose submitted
+    trace had a token below p = 0.99.
+  - `rev_s1_os5` differs on 3 rows: 0346, plus 0097 and 0278, where every other model agrees.
+  - `rev_s0_os5` and the HPC `rev_s0` + GRPO (`s0g`) differ on 1 row (0170).
+- Both CSVs were rebuilt on the Mac from the submitted CSV plus the differing rows; their SHA-256 matches the HPC files.
+  Saved as `runs/rev_s{1,0}_os5_out/grpo/submission.csv`.
+- The val counts (0–2 wrong digits) are too small to rank the models, so h_samp64_a/b sample each of the 4 finals at
+  n = 64 (19,200 samples each) on val. `samp15.sh` gained `BATCH`.
