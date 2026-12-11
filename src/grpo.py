@@ -68,7 +68,9 @@ def main():
     ap.add_argument("--oversample", default=None)
     ap.add_argument("--focus", default=None, help="src.rft samples.jsonl; repeat questions with pass rate < 1")
     ap.add_argument("--focus-factor", type=int, default=4)
-    ap.add_argument("--reward", default="partial", choices=["starter", "partial"])
+    ap.add_argument("--reward", default="partial", choices=["starter", "partial", "trace"],
+                    help="trace is GATED until the TA approves it; it needs --reference")
+    ap.add_argument("--reference", default=None, help="scripts/make_traces.py data.jsonl, for --reward trace")
     ap.add_argument("--partial-weight", type=float, default=0.3)
     ap.add_argument("--num-generations", type=int, default=8)
     ap.add_argument("--prompts-per-step", type=int, default=32)
@@ -101,8 +103,14 @@ def main():
 
     tok = load_tokenizer()
     rows = focused(oversampled(load_rows(args.split), args.oversample), args.focus, args.focus_factor)
+    extra = lambda r: {}
+    if args.reward == "trace":
+        assert args.reference, "--reward trace needs --reference (scripts/make_traces.py data.jsonl)"
+        refs = {x["id"]: x["completion"] for x in map(json.loads, open(args.reference))}
+        assert all(r["id"] in refs for r in rows), "every GRPO question needs a reference trace"
+        extra = lambda r: {"reference": refs[r["id"]]}
     ds = Dataset.from_list([{"prompt": render(tok, r["expression"], prompt), "answer": r["answer"],
-                             "template": r["template"]} for r in rows]).shuffle(seed=args.seed)
+                             "template": r["template"], **extra(r)} for r in rows]).shuffle(seed=args.seed)
 
     prec = precision(args.precision)
     model = load_model(args.init_adapter, dtype="bfloat16" if prec == "bf16" else "float32", trainable=True, tok=tok)
