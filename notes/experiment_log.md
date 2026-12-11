@@ -679,3 +679,39 @@ an A100)**
   - Slurm reserves each job's full 8 h limit, so jobs 9–10 waited (`AssocGrpGRESMinutes`). `resubmit.sh` now
     takes `TIME=`.
   - At 07:45 UTC every node boot failed again and Slurm requeued the jobs.
+
+**Dec 11 (afternoon): 5-fold recipe comparison results** (`runs/cmp_recipes.txt` on HPC)
+
+Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples at n = 64, T = 1.5.
+
+| recipe | greedy misses | q p<0.99 | wrong digits | noise | junk after right FINAL |
+|---|---|---|---|---|---|
+| SFT only (rev, seed 0) | 1/1800 (earlier run) | – | 640 | 544 | 2224 |
+| os5 (current finals) | 1/1800 | 9 | 186 | 71 | 268 |
+| stage2 (os5 + 1 mined epoch) | 1/1800 | 8 | 202 | 70 | 212 |
+| focus (mined ×4 + os5) | 1/1800 | 7 | 166 | 33 | 164 |
+
+- **Decision rule not met; os5 stays.**
+  - stage2 has more wrong digits: rejected.
+  - focus has 11% fewer wrong digits (the rule needs 30%), but half the noise and 39% less junk. As robust or
+    more so, but not a clear win.
+  - Per-fold wrong digits vary a lot (focus 9 to 52, os5 13 to 62).
+- **GRPO vs SFT out of fold (for the report):** the same greedy accuracy, but at T = 1.5:
+  - 71% fewer wrong digits;
+  - 87% fewer noise tokens;
+  - 88% less junk.
+  - GRPO widens the margins on unseen questions; it does not just fit train.
+- **Train vs held-out error rates match:** os5 mining gave ~0.1% wrong first FINAL on train, and a similar rate on
+  val. No sign of overfitting.
+- **All-train finals (val 300/300 each; n = 64 val sampling: wrong / noise / junk; val NLL):**
+  - rev_s0_os5: 4 / 7 / 20, NLL 0.014.
+  - rev_s1_os5: 8 / 12 / 23, NLL 0.019.
+  - rev_s0_focus: 7 / 6 / 18, NLL 0.010.
+  - rev_s1_focus: 9 / 6 / 25, NLL 0.008.
+  - rev_s1_os5_s2: 10 / 16 / 20, NLL 0.024.
+  - h_fin_s0_s2 vanished from the queue; it was cancelled after stage2 lost.
+- **Test CSVs (model outputs compared, no answers computed):**
+  - rev_s0_focus is byte-identical to rev_s0_os5 (SHA f682ed87…).
+  - rev_s1_focus differs from rev_s0_os5 in 2 rows, and from rev_s1_os5 in 3.
+  - Rebuilt locally as `runs/rev_s1_focus_out/submission.csv`; SHA matches HPC (f29fa32b…).
+- The trace reward is still gated on the TA.
