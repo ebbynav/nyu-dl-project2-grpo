@@ -647,3 +647,6 @@ an A100)**
 - Out-of-fold rev seed-0 SFT on all 1800 train questions: folds 0, 1, 3, 4 at 360/360, fold 2 at 359/360, so
   1799/1800.
 - Both new CSVs passed `scripts/submit.sh`'s checks. Kaggle allows 5 submissions today.
+- **Submitted `rev_s0_os5` (ref 59690601, Dec 11): public 1.00000 (180/180)**, up from 0.98888 (178/180). The two
+  test rows it changed from the previous submission (0346, 0529) are both in the public split, and both were public
+  misses before.
