@@ -657,3 +657,25 @@ an A100)**
   - Kaggle scores the better of the two final picks, so adding `rev_s1_os5` can only help on private. The old
     submission makes the same private predictions as `rev_s0_os5`.
   - Recommended finals: `rev_s0_os5` + `rev_s1_os5`.
+
+**Dec 11 (morning): toward a recipe that holds up on private and on a fresh hidden set**
+- Test matches train: the same 6 templates (100 test rows each), and every test operand within the train ranges.
+  Checked on operands only, no answers.
+- The os5 recipe has no out-of-fold record yet (its finals train on all of train; val is at ceiling). So
+  `scripts/pipelines/grpo_recipe.sh` runs each recipe from the seed-0 rev SFT adapter of every fold, scored the same
+  way: greedy on fold + val, margins, n = 64 sampling on the fold. Jobs h_gA_f0–4 and h_gB_f0–4 (73001–73010):
+  - **os5**: the `rev_s0_os5` recipe.
+  - **stage2**: os5, then mine train_nofoldK with the os5 model, then 1 short GRPO epoch with `--focus` ×4.
+  - **focus**: mine with the SFT model, then os5 plus `--focus` ×4.
+  - Mining: n = 16 at T = 1.5 on train questions only. A sample fails only if its first FINAL is wrong.
+  - Plus the SFT adapter's own n = 64 sampling, as the GRPO baseline for the report.
+- `compare_arms.py` now prints per-recipe totals over the folds.
+- **Decision rule:** a recipe replaces os5 only with out-of-fold greedy misses ≤ os5's, and ≥ 30% fewer wrong digits
+  at n = 64 with no more noise.
+- The trace-matching reward (`--reward trace --reference`) is implemented and unit-checked, but GATED: not run until
+  the TA approves it.
+- HPC limits:
+  - each user has an 18,000 GPU-minute quota (13,788 used);
+  - Slurm reserves each job's full 8 h limit, so jobs 9–10 waited (`AssocGrpGRESMinutes`). `resubmit.sh` now
+    takes `TIME=`.
+  - At 07:45 UTC every node boot failed again and Slurm requeued the jobs.
