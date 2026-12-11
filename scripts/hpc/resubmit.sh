@@ -12,5 +12,5 @@ while IFS='|' read -r name cmd; do
     grep -qE "$PAT" <<<"$name" || continue
     [ -f "runs/hpc/$name.exit_code" ] && continue
     grep -qx "$name" <<<"$queued" && continue
-    echo "submit $name: $(sbatch --parsable --job-name="$name" scripts/hpc/job.sbatch "$cmd")"
+    echo "submit $name: $(sbatch --parsable --job-name="$name" ${TIME:+--time=$TIME} scripts/hpc/job.sbatch "$cmd")"
 done < scripts/hpc/jobs.txt
