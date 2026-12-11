@@ -89,12 +89,31 @@ def main():
         print(" | ".join(map(str, r)))
     print("\narm | sampled split | samples | wrong digits (clean trace) | noise token in trace | junk after right "
           "FINAL | first wrong step")
+    # totals per recipe over held-out folds: arm dirs named foldK_<recipe> or fK_<recipe>
+    tot = collections.defaultdict(lambda: collections.Counter())
     for arm in map(Path, sys.argv[1:]):
+        recipe = re.sub(r"^(fold\d|f\d)_", "", arm.name)
+        for ev in arm.glob("eval_fold*/summary.json"):
+            g = json.loads(ev.read_text())
+            tot[recipe]["folds"] += 1
+            tot[recipe]["misses"] += g["n"] - g["correct"]
+            tot[recipe]["n"] += g["n"]
+            mfile = arm / "adapter" / f"margins_{ev.parent.name.removeprefix('eval_')}.json"
+            if mfile.exists():
+                tot[recipe]["q_p<0.99"] += json.loads(mfile.read_text())["total"].get("q_p<0.99", 0)
         s = sampling(arm)
         if s:
             split, n, wrong, noise, junk, steps = s
             print(f"{arm.name} | {split} | {n} | {wrong} | {noise} | {junk} | "
                   + ", ".join(f"{k} {v}" for k, v in steps.most_common()))
+            if split.startswith("fold"):
+                tot[recipe].update({"samples": n, "wrong": wrong, "noise": noise, "junk": junk})
+    if any(t["folds"] > 1 or t["samples"] for t in tot.values()):
+        print("\nrecipe totals over held-out folds | folds | greedy misses | q p<0.99 | samples | wrong digits | noise "
+              "| junk")
+        for recipe, t in sorted(tot.items()):
+            print(f"{recipe} | {t['folds']} | {t['misses']}/{t['n']} | {t['q_p<0.99']} | {t['samples']} | "
+                  f"{t['wrong']} | {t['noise']} | {t['junk']}")
 
 
 if __name__ == "__main__":
