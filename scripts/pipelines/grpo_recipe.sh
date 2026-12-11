@@ -5,6 +5,7 @@
 #                 questions with any failed sample count 4x (adaptive hard-example weighting, not one fixed template)
 #   RECIPE=stage2 os5, then mine with the os5 adapter the same way and run a short second GRPO from it (1 epoch,
 #                 lr 1e-5, --focus x4); both models are measured
+#   RECIPE=s2only SFT_ADAPTER is already an os5 GRPO adapter: only the second stage runs and is measured
 # After each model: greedy eval on every EVAL split, margins.py near-misses, sampling at T = 1.5 with n = 64 on the first
 # EVAL split, and with TEST=1 the test predictions (never submitted from here).
 # Outputs -> runs/arms_out/<first EVAL>_<NAME> (stage2 also ..._s2; BASE64=1 adds the SFT adapter's own n = 64
@@ -76,16 +77,18 @@ if [ "${BASE64:-0}" = 1 ]; then
   stage "SFT baseline: sampling at T=1.5 (n=64) on $E0"
   N=64 BATCH=8 bash scripts/pipelines/samp15.sh "$SFT" "$E0" "${O}_sft"
 fi
+FIRST="$R/grpo/adapter"
 case $RECIPE in
   os5|stage2) grpo "$SFT" "$R/grpo" "${OS5[@]}" || exit 1 ;;
   focus) mine "$SFT" "$R/mine" || exit 1
          grpo "$SFT" "$R/grpo" "${OS5[@]}" --focus "$R/mine/focus.jsonl" --focus-factor 4 || exit 1 ;;
+  s2only) FIRST=$SFT ;;  # SFT_ADAPTER is already an os5 GRPO adapter: run only the second stage from it
   *) echo "unknown RECIPE=$RECIPE"; exit 2 ;;
 esac
-measure "$R/grpo" "$O"
-if [ "$RECIPE" = stage2 ]; then
-  mine "$R/grpo/adapter" "$R/mine2" || exit 1
-  grpo "$R/grpo/adapter" "$R/grpo2" --temperature 1.5 --epochs 1 --lr 1e-5 \
+[ "$RECIPE" != s2only ] && measure "$R/grpo" "$O"
+if [ "$RECIPE" = stage2 ] || [ "$RECIPE" = s2only ]; then
+  mine "$FIRST" "$R/mine2" || exit 1
+  grpo "$FIRST" "$R/grpo2" --temperature 1.5 --epochs 1 --lr 1e-5 \
     --focus "$R/mine2/focus.jsonl" --focus-factor 4 || exit 1
   measure "$R/grpo2" "${O}_s2"
 fi

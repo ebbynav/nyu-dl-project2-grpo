@@ -81,3 +81,9 @@ h_gA_f3|RECIPE=stage2 BASE64=1 bash scripts/pipelines/grpo_recipe.sh os5 runs/sc
 h_gB_f3|RECIPE=focus bash scripts/pipelines/grpo_recipe.sh focus runs/scr/f3_rev/sft/adapter train_nofold3 fold3 validation
 h_gA_f4|RECIPE=stage2 BASE64=1 bash scripts/pipelines/grpo_recipe.sh os5 runs/scr/f4_rev/sft/adapter train_nofold4 fold4 validation
 h_gB_f4|RECIPE=focus bash scripts/pipelines/grpo_recipe.sh focus runs/scr/f4_rev/sft/adapter train_nofold4 fold4 validation
+# Speculative all-train finals of the two new recipes (Dec 11), used only if that recipe wins the 5-fold comparison
+# (h_gA/h_gB) and then beats rev_s0_os5 on val (n=64 sampling, margins). Submit with TIME=02:00:00.
+h_fin_s0_s2|RECIPE=s2only TEST=1 bash scripts/pipelines/grpo_recipe.sh rev_s0_os5 runs/final/rev_s0_os5/grpo/adapter train validation
+h_fin_s1_s2|RECIPE=s2only TEST=1 SEED=1 bash scripts/pipelines/grpo_recipe.sh rev_s1_os5 runs/final/rev_s1_os5/grpo/adapter train validation
+h_fin_s0_focus|RECIPE=focus TEST=1 bash scripts/pipelines/grpo_recipe.sh rev_s0_focus runs/final/rev_s0/sft/adapter train validation
+h_fin_s1_focus|RECIPE=focus TEST=1 SEED=1 bash scripts/pipelines/grpo_recipe.sh rev_s1_focus runs/init/rev_s1_sft train validation
