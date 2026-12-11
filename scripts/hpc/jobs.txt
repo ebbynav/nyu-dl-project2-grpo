@@ -68,3 +68,16 @@ h_rev_s0_os5|SFT_FROM=runs/final/rev_s0/sft/adapter SEED=0 GRPO=1 GRPO_ARGS='--t
 # rank them. 64 samples per val question (19,200 per model) instead. runs/init/rev_s1_g15 is the submitted model.
 h_samp64_a|for m in init/rev_s1_g15:s1g final/rev_s1_os5/grpo/adapter:s1os5; do N=64 BATCH=8 bash scripts/pipelines/samp15.sh runs/${m%%:*} validation runs/samp64/${m##*:}; done
 h_samp64_b|for m in final/rev_s0_os5/grpo/adapter:s0os5 final/rev_s0/grpo/adapter:s0g; do N=64 BATCH=8 bash scripts/pipelines/samp15.sh runs/${m%%:*} validation runs/samp64/${m##*:}; done
+# Dec 11: is the os5 GRPO recipe robust out of fold, and does adaptive hard-example weighting beat it? Each fold starts
+# from its seed-0 rev SFT adapter (folds 0-1 from Colab, uploaded to runs/init; folds 2-4 from the h_rev_fK jobs).
+# A: SFT n=64 baseline, then os5, then stage2 (mine with the os5 model, 1 short focused GRPO). B: focus (mine with SFT).
+h_gA_f0|RECIPE=stage2 BASE64=1 bash scripts/pipelines/grpo_recipe.sh os5 runs/init/f0_rev_sft train_nofold0 fold0 validation
+h_gB_f0|RECIPE=focus bash scripts/pipelines/grpo_recipe.sh focus runs/init/f0_rev_sft train_nofold0 fold0 validation
+h_gA_f1|RECIPE=stage2 BASE64=1 bash scripts/pipelines/grpo_recipe.sh os5 runs/init/f1_rev_sft train_nofold1 fold1 validation
+h_gB_f1|RECIPE=focus bash scripts/pipelines/grpo_recipe.sh focus runs/init/f1_rev_sft train_nofold1 fold1 validation
+h_gA_f2|RECIPE=stage2 BASE64=1 bash scripts/pipelines/grpo_recipe.sh os5 runs/scr/f2_rev/sft/adapter train_nofold2 fold2 validation
+h_gB_f2|RECIPE=focus bash scripts/pipelines/grpo_recipe.sh focus runs/scr/f2_rev/sft/adapter train_nofold2 fold2 validation
+h_gA_f3|RECIPE=stage2 BASE64=1 bash scripts/pipelines/grpo_recipe.sh os5 runs/scr/f3_rev/sft/adapter train_nofold3 fold3 validation
+h_gB_f3|RECIPE=focus bash scripts/pipelines/grpo_recipe.sh focus runs/scr/f3_rev/sft/adapter train_nofold3 fold3 validation
+h_gA_f4|RECIPE=stage2 BASE64=1 bash scripts/pipelines/grpo_recipe.sh os5 runs/scr/f4_rev/sft/adapter train_nofold4 fold4 validation
+h_gB_f4|RECIPE=focus bash scripts/pipelines/grpo_recipe.sh focus runs/scr/f4_rev/sft/adapter train_nofold4 fold4 validation
