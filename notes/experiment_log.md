@@ -746,3 +746,17 @@ Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples
   - rev_s0_tfocus (all train): val 300/300, NLL 0.115 (one low-margin question), 13 / 2 / 25.
   - Both all-train models give test predictions identical to rev_s0_os5's.
   - Still to come: trace folds 2–4, tfocus folds 0 and 2–4, and the seed-1 finals.
+- **More results** (21:08 UTC; sign-in expired again; wrong / noise / junk):
+  - trace fold 2: 360/360, 58 / 18 / 56.
+  - trace fold 4: 360/360, 36 / 13 / 74.
+  - tfocus fold 0: 360/360, 12 / 4 / 34.
+  - tfocus fold 2: 360/360, 56 / 9 / 44.
+  - tfocus fold 3: 360/360, 13 / 9 / 24.
+  - Four jobs vanished after node boot failures and were resubmitted (73753–73756).
+- **Trace reward: no recipe can pass the rule.**
+  - trace, folds 0, 1, 2, 4: 174 wrong digits against os5's 173 on the same folds. It cannot reach −30%.
+  - tfocus, folds 0–3: 118 against os5's 124 (−5%). It would need ≤ 12 wrong digits on fold 4 (os5 62, focus 52).
+  - What it does gain: greedy 360/360 on every trace and tfocus fold so far, including the fold-1 question every
+    earlier recipe missed. That is one question: weak evidence.
+  - The finals stay rev_s0_os5 + rev_s1_focus. Still running: trace fold 3, tfocus fold 4, and the seed-1 finals
+    (for the report).
