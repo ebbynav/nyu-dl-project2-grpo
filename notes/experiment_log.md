@@ -736,3 +736,13 @@ Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples
   - **tfocus** (trace + focus ×4): h_gD_f0–4.
 - Speculative all-train finals: h_fin_s{0,1}_{trace,tfocus}. Jobs 73405–73418, 2 h limit.
 - Same decision rule against os5: greedy misses ≤ os5's, and ≥ 30% fewer n = 64 wrong digits with no more noise.
+- **Interim results** (20:00 UTC; the HPC sign-in expired). n = 64 sampling given as wrong / noise / junk; buckets
+  computed in the browser with a port of `compare_arms.sampling()`, which matched fold1_os5 and s0os5 exactly.
+  - trace fold 0: 360/360, 42 / 15 / 47 (os5: 360/360, 42 / 8 / 43).
+  - trace fold 1: 360/360, 38 / 15 / 48 (os5: 359/360, 46 / 23 / 39). This is the first recipe to get the fold-1
+    question every other model missed.
+  - tfocus fold 1: 360/360, 37 / 6 / 27 (focus: 359/360, 42 / 6 / 24).
+  - rev_s0_trace (all train): val 300/300, NLL 0.0145, 7 / 8 / 40.
+  - rev_s0_tfocus (all train): val 300/300, NLL 0.115 (one low-margin question), 13 / 2 / 25.
+  - Both all-train models give test predictions identical to rev_s0_os5's.
+  - Still to come: trace folds 2–4, tfocus folds 0 and 2–4, and the seed-1 finals.
