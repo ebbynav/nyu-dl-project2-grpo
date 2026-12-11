@@ -650,3 +650,10 @@ an A100)**
 - **Submitted `rev_s0_os5` (ref 59690601, Dec 11): public 1.00000 (180/180)**, up from 0.98888 (178/180). The two
   test rows it changed from the previous submission (0346, 0529) are both in the public split, and both were public
   misses before.
+- **Submitted `rev_s1_os5` (ref 59690706, Dec 11): public 0.98888 (178/180).** It differs from `rev_s0_os5` (180/180)
+  on 3 test rows (0097, 0278, 0529), so 2 of them are public rows that `rev_s1_os5` gets wrong.
+  - It still has the old wrong answer on 0529.
+  - So at most 1 row is left where the two models disagree on private.
+  - Kaggle scores the better of the two final picks, so adding `rev_s1_os5` can only help on private. The old
+    submission makes the same private predictions as `rev_s0_os5`.
+  - Recommended finals: `rev_s0_os5` + `rev_s1_os5`.
