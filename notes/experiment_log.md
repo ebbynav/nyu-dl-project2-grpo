@@ -724,3 +724,15 @@ Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples
     private.
   - Recommended finals: **rev_s0_os5 (59690601) + rev_s1_focus (59708785)**. rev_s1_focus has the better public
     score, val noise, val NLL, and out-of-fold recipe record.
+
+**Dec 11 (evening): trace-matching reward (the TA approved it, Dec 11)**
+- `--reward trace`: 1.0 if correct; 0.0 if unparseable; otherwise 0.1 + 0.6 × (characters matching the scripted
+  `rev` reference trace before the first divergence ÷ reference length).
+  - The references are built inside each job from the GRPO split only (`make_traces.py --style rev --split
+    train_nofoldK`). Checked locally: they cover every GRPO row, and no held-out fold question is loaded.
+  - Smoke test on HPC: correct 1.0, wrong last digit 0.688, junk 0.0.
+- 5-fold jobs from the same SFT adapters as os5 and focus:
+  - **trace** (os5 with only the reward swapped): h_gC_f0–4.
+  - **tfocus** (trace + focus ×4): h_gD_f0–4.
+- Speculative all-train finals: h_fin_s{0,1}_{trace,tfocus}. Jobs 73405–73418, 2 h limit.
+- Same decision rule against os5: greedy misses ≤ os5's, and ≥ 30% fewer n = 64 wrong digits with no more noise.
