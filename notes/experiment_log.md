@@ -715,3 +715,12 @@ Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples
   - rev_s1_focus differs from rev_s0_os5 in 2 rows, and from rev_s1_os5 in 3.
   - Rebuilt locally as `runs/rev_s1_focus_out/submission.csv`; SHA matches HPC (f29fa32b…).
 - The trace reward is still gated on the TA.
+- **Submitted rev_s1_focus** (user OK, Dec 11): ref 59708785, **public 0.99444 (179/180)**.
+  - Test rows that differ from rev_s0_os5 (outputs compared only):
+    - rev_s1_os5: 0097, 0278, 0529;
+    - rev_s1_focus: 0362, 0529 (both seed-1 models give the same value on 0529).
+  - rev_s0_os5 is 180/180 public, so every public row where they differ is a miss for the seed-1 model.
+  - Each seed-1 model therefore differs from rev_s0_os5 on exactly one private row: 0529 for both, if 0529 is
+    private.
+  - Recommended finals: **rev_s0_os5 (59690601) + rev_s1_focus (59708785)**. rev_s1_focus has the better public
+    score, val noise, val NLL, and out-of-fold recipe record.
