@@ -760,3 +760,20 @@ Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples
     earlier recipe missed. That is one question: weak evidence.
   - The finals stay rev_s0_os5 + rev_s1_focus. Still running: trace fold 3, tfocus fold 4, and the seed-1 finals
     (for the report).
+- **Final trace-reward numbers** (Dec 12, 03:00 UTC):
+  - tfocus fold 4: 360/360, 34 / 4 / 45.
+  - rev_s1_trace (all train): val 300/300, NLL 0.0148, 5 / 13 / 41. Its test predictions differ from rev_s0_os5's on
+    0346 and 0529.
+
+  5-fold totals (1,800 questions; n = 64 sampling):
+
+  | recipe | greedy misses | q p<0.99 | wrong digits | noise | junk |
+  |---|---|---|---|---|---|
+  | os5 | 1 | 9 | 186 | 71 | 268 |
+  | focus | 1 | 7 | 166 | 33 | 164 |
+  | tfocus | **0** | 9 | **152** | 32 | 174 |
+  | trace (folds 0, 1, 2, 4) | 0/1440 | 7 | 174 (os5 173 on the same folds) | 61 | 225 |
+
+  - tfocus is the best recipe overall: −18% wrong digits, −55% noise and −35% junk against os5, and no greedy miss.
+    It still misses the 30% bar on wrong digits.
+  - h_gC_f3 and h_fin_s1_tfocus vanished again; resubmitted.
