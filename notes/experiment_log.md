@@ -777,3 +777,13 @@ Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples
   - tfocus is the best recipe overall: −18% wrong digits, −55% noise and −35% junk against os5, and no greedy miss.
     It still misses the 30% bar on wrong digits.
   - h_gC_f3 and h_fin_s1_tfocus vanished again; resubmitted.
+- **rev_s1_tfocus** (all train, seed 1, Dec 12): val 300/300, NLL 0.0120, q p<0.99 0. n = 64 sampling: 8 wrong digits
+  / 1 noise / 14 junk.
+  - Its test predictions differ from rev_s0_os5's only on 0529, and from rev_s1_focus's only on 0362 (outputs
+    compared, no answers computed).
+  - rev_s1_focus differs from rev_s0_os5 on {0362, 0529} and scored 179/180 public. So exactly one of those two
+    rows is public.
+  - Either way, rev_s1_tfocus's private predictions match rev_s0_os5's (if 0529 is public) or rev_s1_focus's (if
+    0529 is private).
+  - So it cannot beat rev_s1_focus as the second pick. Not submitted; the finals stay 59690601 + 59708785.
+- h_gC_f3 (trace fold 3) vanished for the third time after node boot failures. The trace table stays at 4 folds.
