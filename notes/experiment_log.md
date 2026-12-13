@@ -786,4 +786,11 @@ Totals over the 5 held-out folds: 1,800 questions; for sampling, 115,200 samples
   - Either way, rev_s1_tfocus's private predictions match rev_s0_os5's (if 0529 is public) or rev_s1_focus's (if
     0529 is private).
   - So it cannot beat rev_s1_focus as the second pick. Not submitted; the finals stay 59690601 + 59708785.
+  - Dec 12 update: the TA confirmed on Slack that a short Python program may write SFT data from the train set
+    (no test leakage). That is what `scripts/make_traces.py` already does; new labeled problems stay prohibited
+    (rule 3).
+  - Submitted anyway (Dec 12, user's OK) to check for a second 1.00000: **59787096, public 0.99444** (179/180).
+    So 0529 is public and 0362 is private. rev_s1_tfocus's private predictions equal rev_s0_os5's, so it adds no
+    hedge. rev_s1_focus differs from rev_s0_os5 on one private row (0362) and stays the second pick.
+  - Seed 0 was right on every public row where a seed-1 model disagreed with it.
 - h_gC_f3 (trace fold 3) vanished for the third time after node boot failures. The trace table stays at 4 folds.
