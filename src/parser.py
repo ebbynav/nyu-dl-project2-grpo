@@ -1,9 +1,13 @@
-"""Answer parsing. The course's official parser was not supplied, so we use two and require them to agree.
+"""Answer parsing for this pipeline.
+
+The course starter package has its own answer parser (in its reward.py; the package is not in this repo).
+This module is our own parser, written for this pipeline: it runs two parsers and requires them to agree.
 
 strict  : the last non-empty line is exactly `FINAL: <integer>`.
 lenient : the last `FINAL: <digits>` anywhere in the text (commas dropped).
-Submissions use strict, falling back to lenient. Evaluation reports how often the two disagree;
-the target is 0, so our outputs parse the same way under any reasonable official parser.
+Submissions use strict, falling back to lenient. Evaluation reports how often the two disagree; the target is 0.
+The final model's outputs pass the strict check on every validation and test question, so each ends in a single
+`FINAL: <integer>` line that any parser reading the FINAL line, the course's included, should extract the same way.
 """
 from __future__ import annotations
 
