@@ -3,7 +3,7 @@
 Fig. 1: validation accuracy at each step of the recipe (greedy, 300 questions).
 Fig. 2: held-out sampling errors per GRPO recipe, summed over the 5 folds (1,800 questions, 64 samples each at T = 1.5).
 Fig. 3: GRPO training curves (mean reward; share of groups with no learning signal) from the trainer logs in
-        report/logs/ and dhanush/runs/.
+        report/logs/ (grpo_rev_s0_os5.jsonl is the run that produced final/adapter).
 
 usage: python scripts/report_figures.py  ->  report/figures/fig1_val_steps.png, report/figures/fig2_oof_sampling.png, report/figures/fig3_grpo_training.png
 """
@@ -81,8 +81,7 @@ def fig2():
 # Fig. 3: GRPO training curves from the trainer logs (one JSON object per logging step), 10-step moving average.
 # (legend label, log file, colour): categorical slots 1-4 in fixed order.
 TRAIN_RUNS = [
-    ("rev SFT + GRPO os5, T = 1.5 (final recipe; Dhanush's run)",
-     "dhanush/runs/reverse_sft_grpo_pw15/control_pw30/log.jsonl", "#257de0"),
+    ("rev SFT + GRPO os5, T = 1.5 (final model)", "report/logs/grpo_rev_s0_os5.jsonl", "#257de0"),
     ("Starter GRPO from the frozen model, T = 1.0", "report/logs/grpo_starter_t10.jsonl", "#f47230"),
     ("SFT on own samples + GRPO, T = 1.0", "report/logs/grpo_ownsample_sft_t10.jsonl", "#00b894"),
     ("chunk3 SFT + GRPO, T = 2.0 (fold 0)", "report/logs/grpo_chunk3_sft_t20_fold0.jsonl", "#f2a600"),
