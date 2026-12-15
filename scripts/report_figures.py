@@ -34,7 +34,7 @@ STEPS = [
 
 
 def fig1():
-    fig, ax = plt.subplots(figsize=(6.5, 2.9), dpi=200)
+    fig, ax = plt.subplots(figsize=(6.5, 2.35), dpi=200)
     labels, vals = zip(*STEPS)
     ys = list(range(len(STEPS)))[::-1]
     ax.barh(ys, [v / 3 for v in vals], height=0.6, color=BLUE, edgecolor="white", linewidth=2)
