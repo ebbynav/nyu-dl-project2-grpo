@@ -19,8 +19,16 @@ Kaggle.
 | File | What it is |
 |---|---|
 | [`final/submission.csv`](final/submission.csv) | The final Kaggle submission (`rev_s0_os5`, submitted Dec 11): 600 test rows. SHA-256 `f682ed87f9957045d33713eb587d140d400f0a9da431f89ac6d7c23b7adcb628` |
+| [`final/adapter/`](final/adapter) | The final LoRA adapter: PEFT `adapter_config.json` + `adapter_model.safetensors` (2.2 MB, 549,888 float32 parameters), and `run_config.json` with the prompt name and every training argument. It was copied from the NYU HPC run whose own `submission.csv` has the SHA-256 above |
 | [`src/infer.py`](src/infer.py) | The exact inference script, used for every submission and every validation number |
-| `final/adapter/` | The final LoRA adapter. **Not yet in the repository**; it is being copied from the NYU HPC run |
+| [`notebooks/final_model.ipynb`](notebooks/final_model.ipynb) | Executed notebook: trainable parameters, validation accuracy (overall and by difficulty), example outputs, training curves, and the test predictions regenerated and compared with `final/submission.csv` |
+
+Predict with the final adapter:
+
+```bash
+python -m src.infer --adapter final/adapter --split validation --out runs/check/eval_validation   # prints accuracy by difficulty
+python -m src.infer --adapter final/adapter --split test --out runs/check/submission.csv
+```
 
 ## Results
 
@@ -122,8 +130,12 @@ model came from two jobs in `scripts/hpc/jobs.txt` with the same settings:
 - `h_rev_s0_os5`, which started GRPO from that SFT adapter (`SFT_FROM=runs/final/rev_s0/sft/adapter`).
 
 **Determinism.** Seeds are fixed (SFT, GRPO and the data order all use seed 0). vLLM sampling on a GPU is not
-bit-for-bit deterministic, so a rerun can differ slightly. The test predictions of our other `rev` GRPO models differ
-from `final/submission.csv` on at most 3 of 600 rows.
+bit-for-bit deterministic, so a retrained model can differ slightly. The test predictions of our other `rev` GRPO
+models differ from `final/submission.csv` on at most 3 of 600 rows.
+
+Inference with the released adapter is reproducible. On an Apple-silicon Mac (MPS), `notebooks/final_model.ipynb`
+regenerated all 600 submitted predictions exactly; the originals were made on an A100. It also reproduced 300/300 on
+validation.
 
 ## Reproduce the comparison rows
 
@@ -138,6 +150,8 @@ python -m src.infer --adapter runs/p1/grpo_starter/adapter --split validation --
 ```
 
 ## What the scripts print
+
+[`notebooks/final_model.ipynb`](notebooks/final_model.ipynb) shows all of this executed, with its outputs saved.
 
 - **Validation accuracy.** `src.infer` prints accuracy overall, by difficulty and by template, then format checks.
   For the final model:
@@ -159,8 +173,9 @@ python -m src.infer --adapter runs/p1/grpo_starter/adapter --split validation --
 | `scripts/pipelines/` | One shell script per experiment. `final_scripted.sh` builds the finals; `grpo_recipe.sh` runs the GRPO recipe comparisons on the folds |
 | `scripts/margins.py`, `scripts/compare_arms.py` | Held-out margins (reference-token probabilities) and the 64-sample stress test |
 | `scripts/hpc/`, `scripts/colab.py` | NYU HPC (SLURM + Singularity) and Colab launchers |
-| `scripts/report_figures.py`, `report/` | Report figures and the training logs they are drawn from |
-| `final/` | The final submission CSV, and the final adapter once it is copied in |
+| `scripts/report_figures.py`, `report/` | Report figures and the training logs they are drawn from (`report/logs/grpo_rev_s0_os5.jsonl` is the final GRPO run) |
+| `final/` | The final adapter and the final submission CSV |
+| `notebooks/` | `final_model.ipynb`, executed with its outputs saved |
 | `notes/experiment_log.md` | Every run, with its settings and results, in order |
 | `dhanush/`, `vedant/` | Teammates' own experiments, notebooks and results |
 
