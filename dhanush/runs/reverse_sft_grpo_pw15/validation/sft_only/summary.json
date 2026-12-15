@@ -1,0 +1,31 @@
+{
+ "adapter": "/home/dj2680/project2-reward-ablation/runs/reverse_sft_grpo_pw15/sft/adapter",
+ "prompt": "rev",
+ "split": "validation",
+ "dtype": "float32",
+ "device": "cuda:0",
+ "batch_size": 32,
+ "seconds": 52.5,
+ "n": 300,
+ "accuracy": 1.0,
+ "correct": 300,
+ "by_difficulty": {
+  "easy": 1.0,
+  "medium": 1.0,
+  "hard": 1.0
+ },
+ "by_template": {
+  "(NN - NN) * N": 1.0,
+  "NN * N": 1.0,
+  "NN * NN - NN": 1.0,
+  "NN + N * N": 1.0,
+  "NN + NN": 1.0,
+  "NN - NN": 1.0
+ },
+ "strict_format_rate": 1.0,
+ "parser_disagreements": 0,
+ "truncated": 0,
+ "no_answer": 0,
+ "mean_tokens": 34.0,
+ "max_tokens": 85
+}

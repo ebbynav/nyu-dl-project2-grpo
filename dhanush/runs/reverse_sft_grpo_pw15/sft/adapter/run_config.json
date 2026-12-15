@@ -1,0 +1,31 @@
+{
+ "stage": "sft",
+ "prompt": "rev",
+ "lora": "all_r1",
+ "trainable_params": 549888,
+ "init_adapter": null,
+ "data": [
+  "/home/dj2680/project2-reward-ablation/runs/reverse_sft_grpo_pw15/train_traces/data.jsonl"
+ ],
+ "n_examples": 1800,
+ "args": {
+  "data": [
+   "/home/dj2680/project2-reward-ablation/runs/reverse_sft_grpo_pw15/train_traces/data.jsonl"
+  ],
+  "prompt": null,
+  "lora": "all_r1",
+  "init_adapter": null,
+  "lr": 0.0002,
+  "epochs": 12.0,
+  "batch_size": 16,
+  "grad_accum": 1,
+  "split": "train",
+  "precision": "auto",
+  "seed": 0,
+  "out": "/home/dj2680/project2-reward-ablation/runs/reverse_sft_grpo_pw15/sft"
+ },
+ "gpu": "NVIDIA A100-SXM4-40GB",
+ "host": "b-19-6",
+ "precision": "bf16",
+ "train_seconds": 508.7
+}

@@ -1,0 +1,31 @@
+{
+ "adapter": "/home/dj2680/project2-reward-ablation/runs/prompt_grpo_30_steps/decomp3/adapter",
+ "prompt": "decomp3",
+ "split": "validation",
+ "dtype": "float32",
+ "device": "cuda:0",
+ "batch_size": 32,
+ "seconds": 32.1,
+ "n": 300,
+ "accuracy": 0.7867,
+ "correct": 236,
+ "by_difficulty": {
+  "easy": 0.96,
+  "medium": 0.54,
+  "hard": 0.86
+ },
+ "by_template": {
+  "(NN - NN) * N": 1.0,
+  "NN * N": 0.84,
+  "NN * NN - NN": 0.72,
+  "NN + N * N": 0.24,
+  "NN + NN": 0.96,
+  "NN - NN": 0.96
+ },
+ "strict_format_rate": 0.9667,
+ "parser_disagreements": 9,
+ "truncated": 0,
+ "no_answer": 1,
+ "mean_tokens": 19.7,
+ "max_tokens": 101
+}

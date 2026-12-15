@@ -1,0 +1,31 @@
+{
+ "adapter": null,
+ "prompt": "decomp",
+ "split": "validation",
+ "dtype": "float32",
+ "device": "cuda:0",
+ "batch_size": 32,
+ "seconds": 25.3,
+ "n": 300,
+ "accuracy": 0.7367,
+ "correct": 221,
+ "by_difficulty": {
+  "easy": 0.83,
+  "medium": 0.54,
+  "hard": 0.84
+ },
+ "by_template": {
+  "(NN - NN) * N": 0.98,
+  "NN * N": 0.1,
+  "NN * NN - NN": 0.7,
+  "NN + N * N": 0.98,
+  "NN + NN": 0.9,
+  "NN - NN": 0.76
+ },
+ "strict_format_rate": 0.81,
+ "parser_disagreements": 0,
+ "truncated": 0,
+ "no_answer": 57,
+ "mean_tokens": 23.9,
+ "max_tokens": 76
+}
