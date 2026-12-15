@@ -37,12 +37,12 @@ Greedy validation accuracy (300 questions, 100 per difficulty) and Kaggle scores
 | Model | Validation | Easy | Medium | Hard | Public | Private | Trainable params | Training |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | Frozen base model, `decomp` prompt | 221/300 | 83% | 54% | 84% | - | - | 0 | - |
-| Starter GRPO baseline (our rerun) | 224/300 | 100% | 69% | 55% | 0.467* | 0.469* | 540,672 | 12 min, L4 |
+| Supplied starter GRPO baseline, unchanged (starter prompt; `vedant/01_baseline (1).ipynb`) | 141/300 | 96% | 43% | 2% | 0.467 | 0.469 | 540,672 | 5 min, T4 |
+| Starter GRPO baseline, our rerun (`basic` prompt, KL 0.04) | 224/300 | 100% | 69% | 55% | - | - | 540,672 | 12 min, L4 |
 | SFT only (`rev`, seed 0) | 300/300 | 100% | 100% | 100% | - | - | 549,888 | 9 min, A100 |
 | **Final: `rev` SFT + GRPO `os5` (seed 0)** | **300/300** | **100%** | **100%** | **100%** | **1.000** | **1.000** | **549,888** | **9 + 40 min, A100** |
 
-\* From the starter submission of Dec 6. The 224/300 validation result is from our separate rerun of the starter
-recipe.
+With the starter prompt the frozen model scores 140/300, so the unchanged starter GRPO run added one question.
 
 - **Second final pick:** `rev_s1_focus`, seed 1 with focus weighting. Validation 300/300, public 0.994, private
   0.998.
@@ -177,7 +177,7 @@ python -m src.infer --adapter runs/p1/grpo_starter/adapter --split validation --
 | `final/` | The final adapter and the final submission CSV |
 | `notebooks/` | `final_model.ipynb`, executed with its outputs saved |
 | `notes/experiment_log.md` | Every run, with its settings and results, in order |
-| `dhanush/`, `vedant/` | Teammates' own experiments, notebooks and results |
+| `dhanush/`, `vedant/` | Teammates' own experiments, notebooks and results (`vedant/`: the unchanged starter baseline, and SFT + GRPO v1 and v2, executed on Colab) |
 
 ## Use of external code and tools
 
