@@ -2,20 +2,24 @@
 
 These runs measure how prompt design, GRPO reward shaping, training duration, and the GRPO seed affect integer arithmetic with Qwen2.5-0.5B-Instruct. All training used frozen base weights with LoRA and official training questions. Validation used the 300 official labeled validation rows. Kaggle submissions used the team's fixed prompt and parser for each adapter and one greedy completion per test question, capped at 128 generated tokens.
 
+## My contribution
+
+I compared two prompts with GRPO-only training, then tested reducing the numeric closeness reward from 0.30 to 0.15 after a shared reverse-trace SFT warm start. I evaluated four training checkpoints, repeated the 0.15 run with a second GRPO seed, and submitted three models to Kaggle.
+
 ## Results
 
 Validation is greedy exact match. Each difficulty contains 100 questions. Times are recorded training times on NVIDIA A100-SXM4-40GB. GRPO times exclude the shared SFT warm start.
 
-| Run | Correct | Easy | Medium | Hard | Trainable parameters | Training time |
-|---|---:|---:|---:|---:|---:|---:|
-| Frozen base, `decomp` | 221/300 | 83% | 54% | 84% | 0 | — |
-| Frozen base, `decomp3` | 189/300 | 70% | 33% | 86% | 0 | — |
-| GRPO-only, `decomp` | 286/300 | 100% | 99% | 87% | 540,672 | 33.1 s |
-| GRPO-only, `decomp3` | 236/300 | 96% | 54% | 86% | 540,672 | 32.9 s |
-| Reverse-trace SFT, seed 0 | 300/300 | 100% | 100% | 100% | 549,888 | 508.7 s |
-| SFT + GRPO, weight 0.30, seed 0 | 300/300 | 100% | 100% | 100% | 549,888 | 2176.0 s |
-| SFT + GRPO, weight 0.15, seed 0 | 300/300 | 100% | 100% | 100% | 549,888 | 2194.8 s |
-| SFT + GRPO, weight 0.15, seed 1 | 300/300 | 100% | 100% | 100% | 549,888 | 2189.4 s |
+| Run | Correct | Easy | Medium | Hard | Trainable parameters | Training time | Kaggle public | Kaggle private |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frozen base, `decomp` | 221/300 | 83% | 54% | 84% | 0 | — | — | — |
+| Frozen base, `decomp3` | 189/300 | 70% | 33% | 86% | 0 | — | — | — |
+| GRPO-only, `decomp` | 286/300 | 100% | 99% | 87% | 540,672 | 33.1 s | — | — |
+| GRPO-only, `decomp3` | 236/300 | 96% | 54% | 86% | 540,672 | 32.9 s | 0.78888 | 0.77857 |
+| Reverse-trace SFT, seed 0 | 300/300 | 100% | 100% | 100% | 549,888 | 508.7 s | — | — |
+| SFT + GRPO, weight 0.30, seed 0 | 300/300 | 100% | 100% | 100% | 549,888 | 2176.0 s | — | — |
+| SFT + GRPO, weight 0.15, seed 0 | 300/300 | 100% | 100% | 100% | 549,888 | 2194.8 s | 0.99444 | 1.00000 |
+| SFT + GRPO, weight 0.15, seed 1 | 300/300 | 100% | 100% | 100% | 549,888 | 2189.4 s | 0.98888 | 1.00000 |
 
 ## 1. Prompt comparison from the frozen model
 
